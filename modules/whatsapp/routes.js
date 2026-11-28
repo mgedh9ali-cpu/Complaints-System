@@ -23,7 +23,7 @@ function createWhatsAppRouter({
     const abort = () => controller.abort();
     res.once('close', abort);
     try {
-      const { status, ...body } = await summarizer.summarize(req.body?.messages, controller.signal);
+      const { status, ...body } = await summarizer.summarize(req.body?.messages, controller.signal, { review:req.body?.review, correction:req.body?.correction });
       if (!res.destroyed) res.status(status).json(body);
     } catch {
       next(new Error('Local WhatsApp summary failed'));

@@ -11,6 +11,7 @@ const SUMMARY_SCHEMA = {
   properties: {
     ...Object.fromEntries(Object.entries(FIELD_LIMITS).map(([key, maxLength]) =>
       [key, { type: 'string', maxLength }])),
+    nextStep: { type:'string', maxLength:450 },
     evidenceIds: { type: 'array', items: { type: 'integer' }, minItems: 1, maxItems: 8 }
   },
   required: [...Object.keys(FIELD_LIMITS), 'evidenceIds'],
@@ -28,6 +29,7 @@ const SYSTEM_PROMPT = [
   'صغ request بالفصحى، مثل معرفة حالة الطلب لعبارة بدي أعرف وين وصل طلبي، ومعرفة موعد المراجعة لعبارة إيمتى فيني راجع.',
   'لهلق ما حدا رد تعني أن صاحب الرسالة يقول إنه لم يتلق ردًّا حتى وقت كتابتها. إذا غاب الطرف الآخر، اترك followUp فارغًا.',
   'الحقل clarifiedText يشرح تعبيرات عامية واضحة في الرسالة نفسها. استخدمه لفهم المقصود، واحتفظ برقم الرسالة.',
+  'nextStep خطوة متابعة معلّقة مذكورة صراحة في الرسائل، مثل إرسال وثيقة طلبها المكتب. اتركها فارغة عند عدم وجود خطوة واضحة؛ لا تحدد مهلة أو نتيجة من عندك.',
   'حافظ على نفي المتحدث ونسبة الكلام لصاحبه. إذا التبس التعبير العامي أو التفريغ، اذكر الالتباس أو اترك الحقل فارغًا.',
   'مصدر voice تفريغ تسجيل. تعامل معه كرسالة من صاحبها. evidenceIds أرقام الرسائل التي تستند إليها أهم النقاط.'
 ].join('\n');
@@ -97,6 +99,12 @@ function clarifySyrianPhrases(row) {
   return clarifiedText === row.text ? row : { ...row, clarifiedText };
 }
 
+function numberTokens(text) {
+  return (text.match(/[0-9٠-٩۰-۹]+/g)||[]).map(token=>token
+    .replace(/[٠-٩۰-۹]/g,d=>String(d.charCodeAt(0)-(d.charCodeAt(0)<1776?1632:1776)))
+    .replace(/^0+(?=\d)/,''));
+}
+
 function readSummary(result, evidence) {
   if (result?.done !== true || result.done_reason !== 'stop' || typeof result.message?.content !== 'string') return null;
   const value = JSON.parse(result.message.content);
@@ -110,16 +118,26 @@ function readSummary(result, evidence) {
       !value.evidenceIds.length || value.evidenceIds.length > 8 ||
       !value.evidenceIds.every(id => ids.has(id))) return null;
   if (!evidence.some(row => row.role === 'other')) summary.followUp = '';
+  if (typeof value.nextStep === 'string' && value.nextStep.trim() && value.nextStep.length <= 450 &&
+      evidence.some(row=>row.role==='other')) summary.nextStep = value.nextStep.trim();
+  const statedNumbers=new Set(evidence.flatMap(row=>numberTokens(row.text)));
+  if (Object.values(summary).some(value=>numberTokens(value).some(number=>!statedNumbers.has(number)))) return null;
   summary.title = summary.title.replace(/\s+/g, ' ');
   summary.evidenceIds = [...new Set(value.evidenceIds)].sort((a, b) => a - b);
   return summary;
 }
 
-function createLocalSummarizer({ model = process.env.WHATSAPP_SUMMARY_MODEL, request = requestOllama } = {}) {
+function createLocalSummarizer({
+  model = process.env.WHATSAPP_SUMMARY_MODEL, reviewModel = process.env.WHATSAPP_REVIEW_MODEL, request = requestOllama
+} = {}) {
   const configured = MODELS.has(model);
   let busy = false;
 
-  async function summarize(messages, signal) {
+  async function summarize(messages, signal, options = {}) {
+    const thorough = options.review === true;
+    const selected = thorough && MODELS.has(reviewModel) ? reviewModel : model;
+    const correction = thorough && typeof options.correction === 'string' ? options.correction.trim().slice(0,400) : '';
+    const reviewPrompt = 'راجع ملاءمة كل عبارة لمصدرها. طابق الأرقام المذكورة حرفيًا مع الأدلة، وميّز بين رقم الهاتف ورقم المعاملة. إذا وردت ملاحظة المشغّل، استخدمها لتحديد ما تحتاج مراجعته مع الرسائل.';
     if (!configured) return { status: 503, error: 'فعّل نموذج التلخيص المحلي أولًا من إعدادات الجهاز.' };
     const evidence = normalizeMessages(messages);
     if (!evidence) return { status: 400, error: 'لا يوجد نص كافٍ من مقدم الطلب أو تتجاوز العينة الحد المسموح.' };
@@ -128,15 +146,15 @@ function createLocalSummarizer({ model = process.env.WHATSAPP_SUMMARY_MODEL, req
     const boundedSignal = ms => AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(ms)]);
     try {
       // Verify a local Qwen model is installed before providing any conversation text.
-      const info = await request('/api/show', { model }, boundedSignal(4000));
+      const info = await request('/api/show', { model:selected }, boundedSignal(4000));
       if (info?.remote_host || info?.remote_model || info?.model_info?.['general.architecture'] !== 'qwen3') {
         return { status: 503, error: 'يتطلب التلخيص نسخة Qwen3 محمّلة محليًا في Ollama.' };
       }
       const completion = await request('/api/chat', {
-        model,
+        model:selected,
         messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: JSON.stringify({ messages: evidence.map(clarifySyrianPhrases) }) }
+          { role:'system', content:thorough?SYSTEM_PROMPT+'\n'+reviewPrompt:SYSTEM_PROMPT },
+          { role:'user', content:JSON.stringify({ messages:evidence.map(clarifySyrianPhrases), ...(correction?{operatorNote:correction}:{}) }) }
         ],
         stream: false,
         think: false,

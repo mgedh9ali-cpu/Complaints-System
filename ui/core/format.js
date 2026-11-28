@@ -1,7 +1,29 @@
 function workDayKey(value){const d=new Date(value);if(!Number.isFinite(d.getTime()))return '';return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Damascus',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);}
 function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&'+'amp;','<':'&'+'lt;','>':'&'+'gt;','"':'&'+'quot;',"'":'&#39;'}[c]));}
-function norm(s=''){return String(s).normalize('NFKD').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/[ىئي\u06CC]/g,'ي').replace(/[\u06A9]/g,'ك').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/ء/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();}
-function phoneNorm(s=''){let n=String(s).replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-1776)).replace(/[^\d+]/g,'');if(n.startsWith('+963'))n='0'+n.slice(4);if(n.startsWith('963'))n='0'+n.slice(3);return n;}
+function normalizeSearchDigits(value=''){
+ return String(value).replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)-(c.charCodeAt(0)<1776?1632:1776)));
+}
+function norm(s=''){return normalizeSearchDigits(s).normalize('NFKD').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/[ىئي\u06CC]/g,'ي').replace(/[\u06A9]/g,'ك').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/ء/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();}
+function phoneNorm(s=''){let n=normalizeSearchDigits(s).replace(/[^\d+]/g,'');if(n.startsWith('+963'))n='0'+n.slice(4);if(n.startsWith('963'))n='0'+n.slice(3);return n;}
+function recordSearchScore(c, query){
+ if(!query)return 1;
+ const compact=query.replace(/ /g,'');
+ const id=norm(c.id);
+ if(id.replace(/ /g,'')===compact)return 9;
+ if(/^[\da-z]{2,}$/i.test(compact)&&/\d/.test(compact)){
+  const number=/^\d+$/.test(compact);
+  const ref=String(c.details||'').match(/(?:^|\n)رقم المعاملة أو الطلب\s+([^\n]+)/u)?.[1];
+  if(ref&&norm(ref).replace(/ /g,'')===compact)return 8;
+  if(number&&compact.length>=7&&c.phone&&phoneNorm(query)===phoneNorm(c.phone))return 8;
+  const serial=id.split(' ').at(-1)||'';
+  if(number&&/^\d+$/.test(serial)&&serial.replace(/^0+(?=\d)/,'')===compact.replace(/^0+(?=\d)/,''))return 7;
+  if(ref&&compact.length>=3&&norm(ref).replace(/ /g,'').includes(compact))return 4;
+  if(number&&compact.length>=4&&norm(c.phone).replace(/ /g,'').includes(compact))return 4;
+ }
+ const haystack=norm([c.id,c.name,c.phone,c.summary,c.details,c.province,c.entity,c.category,c.nature,statusLabel(c.status),c.recordType||'complaint'].join(' '));
+ if(haystack.includes(query))return 3;
+ return query.split(' ').every(term=>haystack.includes(term))?2:0;
+}
 function dateText(v){if(!v)return '—';const d=new Date(v);if(Number.isNaN(+d))return '—';return new Intl.DateTimeFormat('ar-SY-u-nu-latn',{timeZone:'Asia/Damascus',day:'2-digit',month:'short',year:'numeric'}).format(d);}
 function timeText(v){if(!v)return '—';const d=new Date(v);if(Number.isNaN(+d))return '—';return new Intl.DateTimeFormat('ar-SY-u-nu-latn',{timeZone:'Asia/Damascus',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}).format(d);}
 function ageDays(c){return Math.max(0,Math.floor((Date.now()-new Date(c.created).getTime())/86400000));}
@@ -97,7 +119,7 @@ function commandPalette(){
 function renderCommands(query){
  const q=norm(query),mount=$('#commandResults');if(!mount)return;
  const highlight=text=>{const raw=String(text||''),at=raw.toLowerCase().indexOf(query.toLowerCase());return query&&at>=0?esc(raw.slice(0,at))+'<mark>'+esc(raw.slice(at,at+query.length))+'</mark>'+esc(raw.slice(at+query.length)):esc(raw);};
- const records=q?db.complaints.filter(c=>norm([c.id,c.summary,c.name,c.phone].join(' ')).includes(q)).slice(0,15):recentComplaintIds.map(id=>db.complaints.find(c=>c.id===id)).filter(Boolean).slice(0,6);
+ const records=q?db.complaints.filter(c=>!c.archivedAt).map(c=>({c,score:recordSearchScore(c,q)})).filter(match=>match.score).sort((a,b)=>b.score-a.score).slice(0,15).map(match=>match.c):recentComplaintIds.map(id=>db.complaints.find(c=>c.id===id)).filter(Boolean).slice(0,6);
  const pages=[['dashboard','لوحة العمل'],['complaints','سجل الشكاوى'],['reports','التقارير'],['settings','الإعدادات']].filter(x=>!q||norm(x[1]).includes(q));
  mount.innerHTML='<h3>'+(q?'الشكاوى':'آخر ما فتحته')+'</h3>'+records.map(c=>'<button data-action="detail" data-id="'+esc(c.id)+'">'+highlight(c.summary)+'<small dir="ltr">'+highlight(c.id)+'</small></button>').join('')+'<h3>الصفحات</h3>'+pages.map(([id,label])=>'<button data-action="command-page" data-page-target="'+id+'">'+highlight(label)+'</button>').join('')+(authenticatedUser.role!=='reviewer'&&(!q||norm('تسجيل شكوى جديدة').includes(q))?'<h3>إجراءات</h3><button data-action="new-complaint">＋ تسجيل شكوى جديدة</button>':'')+(!records.length&&!pages.length?'<p>لا توجد نتائج مطابقة.</p>':'');
 }

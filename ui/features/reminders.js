@@ -36,12 +36,14 @@ function openReminderModal(complaintId) {
     String(def.getHours()).padStart(2, '0') +
     ':' +
     String(def.getMinutes()).padStart(2, '0');
+  const suggestedStep = String(c.details||'').match(/(?:^|\n)خطوة متابعة مذكورة\n([^\n]+)/u)?.[1]?.trim();
+  const reminderNote = suggestedStep || (c.summary ? 'متابعة '+c.summary : 'مراجعة السجل');
   modal(
     'موعد مراجعة وتذكير',
     'سينبّهك النظام عند الموعد مع ملاحظة المراجعة المرتبطة بالسجل ' + esc(complaintId) + '.',
     '<div class="footer-actions"><button type="button" class="btn btn-sm" data-action="reminder-preset" data-days="1">غدًا</button><button type="button" class="btn btn-sm" data-action="reminder-preset" data-days="3">بعد ثلاثة أيام</button><button type="button" class="btn btn-sm" data-action="reminder-preset" data-days="7">بعد أسبوع</button></div><form id="reminderForm"><div class="form-field"><label for="alarmTime">تاريخ ووقت المنبه</label><input class="field" id="alarmTime" type="datetime-local" required value="' +
       local +
-      '"></div><div class="form-field" style="margin-top:12px"><label for="alarmNote">تعليق التذكير (ماذا تريد أن تتذكر؟)</label><textarea class="textarea-field" id="alarmNote" required minlength="2" maxlength="500" placeholder="مثال: الاتصال بالجهة ومراجعة الرد">مراجعة السجل</textarea><small>سيظهر تعليقك داخل تنبيه المراجعة عند حلول الموعد.</small></div><div class="form-field" style="margin-top:12px"><label for="alarmPriority">الأولوية</label><select class="select-field" id="alarmPriority"><option value="normal">عادية</option><option value="high">مرتفعة</option><option value="urgent">عاجلة</option><option value="low">منخفضة</option></select></div></form>',
+      '"></div><div class="form-field" style="margin-top:12px"><label for="alarmNote">تعليق التذكير (ماذا تريد أن تتذكر؟)</label><textarea class="textarea-field" id="alarmNote" required minlength="2" maxlength="500" placeholder="مثال: الاتصال بالجهة ومراجعة الرد">'+esc(reminderNote.slice(0,500))+'</textarea><small>سيظهر تعليقك داخل تنبيه المراجعة عند حلول الموعد.</small></div><div class="form-field" style="margin-top:12px"><label for="alarmPriority">الأولوية</label><select class="select-field" id="alarmPriority"><option value="normal">عادية</option><option value="high">مرتفعة</option><option value="urgent">عاجلة</option><option value="low">منخفضة</option></select></div></form>',
     '<button class="btn" data-action="close-modal">إلغاء</button><button class="btn btn-primary" data-action="save-reminder" data-id="' +
       esc(complaintId) +
       '">حفظ موعد المراجعة</button>'

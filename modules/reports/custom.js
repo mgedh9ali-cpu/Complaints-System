@@ -1,6 +1,7 @@
 'use strict';
 const {dayKey}=require('../../lib/work-time');
 const crypto=require('node:crypto');
+const presentation=require('./presentation');
 const TYPES={complaint:'شكوى',inquiry:'استفسار',contact:'تواصل'};
 const STATUS={draft:'غير مكتملة',new:'جديدة',in_progress:'قيد المعالجة',awaiting_reply:'قيد المعالجة',awaiting_approval:'قيد المعالجة',closed:'مغلقة',cancelled:'ملغاة'};
 const PRIORITY={normal:'عادية',high:'عالية',urgent:'عاجلة'};
@@ -41,10 +42,9 @@ function buildModel(service,query={}){
  });
  const groupKey=['recordType','status','province','entity','category','priority'].includes(get('group'))?get('group'):'recordType';
  const groups=new Map();for(const c of rows){const k=value(c,groupKey)||'غير محدد';groups.set(k,(groups.get(k)||0)+1);}
- return {title:get('title',160)||'تقرير السجلات',description:get('description',2000),generatedAt:new Date().toISOString(),filters:{...filters,recordType:type,entity},columns:columns.map(key=>({key,label:FIELDS[key]})),rows:rows.map(c=>columns.map(k=>value(c,k))),count:rows.length,closed:rows.filter(c=>c.status==='closed').length,groupLabel:FIELDS[groupKey],groups:[...groups].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'ar'))};
+ return {title:get('title',160)||'تقرير السجلات',description:get('description',2000),generatedAt:new Date().toISOString(),filters:{...filters,recordType:type,entity},columns:columns.map(key=>({key,label:FIELDS[key]})),rows:rows.map(c=>columns.map(k=>value(c,k))),count:rows.length,closed:rows.filter(c=>c.status==='closed').length,open:rows.filter(c=>!['closed','cancelled','draft'].includes(c.status)).length,drafts:rows.filter(c=>c.status==='draft').length,cancelled:rows.filter(c=>c.status==='cancelled').length,groupLabel:FIELDS[groupKey],groups:[...groups].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'ar'))};
 }
 const csvCell=(v,sep)=>{let s=clean(v);if(/^[\s\u0000-\u001f]*[=+\-@]/.test(s))s="'"+s;return s.includes(sep)||/["\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
-const lines=m=>[m.title,m.description,'عدد السجلات: '+m.count,'مغلقة: '+m.closed,m.groupLabel,...m.groups.map(([k,n])=>k+': '+n),...m.rows.map(r=>r.map((v,i)=>m.columns[i].label+': '+v).join(' | '))];
 let reportFontCss;
 function imageFontStyle() {
  if (!reportFontCss) {
@@ -55,73 +55,54 @@ function imageFontStyle() {
  }
  return '<style>'+reportFontCss+'</style>';
 }
-function svg(m){
- const groups=m.groups.slice(0,20),max=Math.max(1,...groups.map(x=>x[1])),height=154+groups.length*40;
- return '<svg xmlns="http://www.w3.org/2000/svg" lang="ar" role="img" width="900" height="'+height+'" viewBox="0 0 900 '+height+'"><title>'+esc(m.title)+'</title>'+imageFontStyle()+
-  '<rect width="900" height="'+height+'" fill="#fff"/><rect width="900" height="94" fill="#163e34"/>'+
-  '<g font-family="ReportArabic,Tahoma,Arial,sans-serif" direction="rtl" text-anchor="start">'+
+function svg(m, standalone=true){
+ const groups=m.groups.slice(0,20),max=Math.max(1,...groups.map(x=>x[1]));
+ const start=standalone?136:12,height=start+34+groups.length*40;
+ const header=standalone?'<rect width="900" height="94" fill="#163e34"/>'+
   '<text x="865" y="36" fill="#fff" font-size="23" font-weight="700">'+esc(shortLabel(m.title,60))+'</text>'+
   '<text x="865" y="65" fill="#e3f3eb" font-size="16">إجمالي السجلات '+m.count+' · المغلقة '+m.closed+'</text>'+
-  '<text x="865" y="123" fill="#183e34" font-size="17" font-weight="700">'+esc(m.groupLabel)+'</text>'+
-  groups.map(([k,n],i)=>{const y=136+i*40,w=Math.round(n/max*380);
-   return '<rect x="35" y="'+y+'" width="830" height="34" rx="4" fill="'+(i%2?'#fff':'#edf5f0')+'"/>'+
-    '<text x="850" y="'+(y+22)+'" fill="#183e34" font-size="16">'+esc(shortLabel(k,36))+'</text>'+
-    '<rect x="'+(460-w)+'" y="'+(y+8)+'" width="'+w+'" height="18" rx="3" fill="#34745e"/>'+
-    '<text x="500" y="'+(y+22)+'" direction="ltr" text-anchor="middle" fill="#183e34" font-size="16">'+n+'</text>';
-  }).join('')+'</g></svg>';
+  '<text x="865" y="123" fill="#183e34" font-size="17" font-weight="700">'+esc(m.groupLabel)+'</text>':'';
+ return '<svg xmlns="http://www.w3.org/2000/svg" lang="ar" role="img" width="900" height="'+height+'" viewBox="0 0 900 '+height+'"><title>'+esc(m.groupLabel)+'</title>'+imageFontStyle()+
+  '<rect width="900" height="'+height+'" fill="#fff"/><g font-family="ReportArabic,Tahoma,Arial,sans-serif" direction="rtl" text-anchor="start">'+header+
+  groups.map(([label,count],i)=>{
+   const y=start+i*40,w=Math.round(count/max*380);
+   return '<rect x="35" y="'+y+'" width="830" height="34" rx="5" fill="'+(i%2?'#fff':'#edf5f0')+'"/>'+
+    '<text x="850" y="'+(y+22)+'" fill="#183e34" font-size="16">'+esc(shortLabel(label,36))+'</text>'+
+    '<rect x="'+(460-w)+'" y="'+(y+8)+'" width="'+w+'" height="18" rx="4" fill="'+presentation.palette[i%presentation.palette.length]+'"/>'+
+    '<text x="500" y="'+(y+22)+'" direction="ltr" text-anchor="middle" fill="#183e34" font-size="16">'+count+'</text>';
+  }).join('')+(groups.length? '':'<text x="850" y="'+(start+20)+'" fill="#183e34">لا توجد مجموعات لعرضها</text>')+'</g></svg>';
 }
 function shortLabel(value,length){return value.length<=length?value:value.slice(0,length-1)+'…';}
 function pdfTables(model){
- const indices=model.columns.map((_,i)=>i);
- const id=model.columns.findIndex(column=>column.key==='id');
- const rest=indices.filter(i=>i!==id);
- const tables=[];
- for(let offset=0;offset<rest.length||!tables.length;offset+=6){
-   const range=rest.slice(offset,offset+6);
-   if(id>=0)range.unshift(id);
-   const columns=range.map(i=>({...model.columns[i],width:reportColumnWidth(model.columns[i].key)}));
-   tables.push({columns,rows:model.rows.map(row=>range.map(i=>row[i]))});
- }
+ const tables=presentation.tableColumnGroups(model.columns).map(range=>({
+  columns:range.map(i=>({...model.columns[i],width:reportColumnWidth(model.columns[i].key)})),
+  rows:model.rows.map(row=>range.map(i=>row[i]))
+ }));
  if(tables.length>1)tables.forEach((table,index)=>{table.title='أعمدة التقرير '+(index+1)+' / '+tables.length;});
  return tables;
 }
 function reportColumnWidth(key){
  return {summary:42,id:20,created:23,firstContactDate:19,due:21,phone:18,name:23,entity:25,status:18}[key]||18;
 }
-const HTML_SCRIPT="const q=document.getElementById('report-search'),count=document.getElementById('report-visible'),rows=Array.from(document.querySelectorAll('tbody tr'));function filter(){const term=q.value.trim().toLocaleLowerCase('ar');let n=0;for(const row of rows){row.hidden=!row.textContent.toLocaleLowerCase('ar').includes(term);if(!row.hidden)n++;}count.textContent=n+' / '+rows.length;}q.addEventListener('input',filter);for(const [i,button] of Array.from(document.querySelectorAll('thead button')).entries()){let asc=true;button.addEventListener('click',()=>{rows.sort((a,b)=>(asc?1:-1)*a.cells[i].textContent.localeCompare(b.cells[i].textContent,'ar',{numeric:true}));for(const row of rows)row.parentNode.appendChild(row);asc=!asc;});}filter();";
-const HTML_SCRIPT_HASH=crypto.createHash('sha256').update(HTML_SCRIPT).digest('base64');
-function html(m){return '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;; font-src data:; script-src &#39;sha256-'+HTML_SCRIPT_HASH+'&#39;"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(m.title)+'</title><style>body{font-family:Tahoma,Arial,sans-serif;margin:2rem;color:#183e34}table{border-collapse:collapse;width:100%}td,th{border:1px solid #c8d5d0;padding:10px;text-align:right;overflow-wrap:anywhere;white-space:pre-wrap;vertical-align:top}tbody tr:nth-child(odd){background:#f1f7f3}th{background:#e5f0ea}th button{border:0;background:transparent;font:inherit;cursor:pointer;color:inherit;text-align:right}input{font:inherit;margin:8px;padding:6px}svg{max-width:100%;height:auto}tr{break-inside:avoid}@media print{body{margin:0}thead{display:table-header-group}}</style></head><body><h1>'+esc(m.title)+'</h1><p>'+esc(m.description)+'</p><p>عدد السجلات: '+m.count+' · مغلقة: '+m.closed+'</p>'+svg(m)+'<h2>'+esc(m.groupLabel)+'</h2><ul>'+m.groups.map(([k,n])=>'<li>'+esc(k)+': '+n+'</li>').join('')+'</ul><label for="report-search">البحث داخل التقرير</label> <input id="report-search" type="search"> <output id="report-visible" aria-live="polite"></output><table><thead><tr>'+m.columns.map(c=>'<th><button type="button">'+esc(c.label)+'</button></th>').join('')+'</tr></thead><tbody>'+m.rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table><script>'+HTML_SCRIPT+'</script></body></html>';}
-const rtfText=v=>Array.from(clean(v)).map(c=>{let out='';for(let i=0;i<c.length;i++){const n=c.charCodeAt(i);out+=n>127?'\\u'+(n>32767?n-65536:n)+'?':c[i].replace(/[\\{}]/g,'\\$&').replace(/\r/g,'').replace(/\n/g,'\\line ');}return out;}).join('');
-async function openDocument(m,format){
- const JSZip=require('jszip'),zip=new JSZip(),mime=FORMATS[format];
- zip.file('mimetype',mime,{compression:'STORE'});
- const ns=' xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" office:version="1.2"';
- const p=v=>'<text:p>'+esc(v)+'</text:p>';
- const tableRows=[m.columns.map(c=>c.label),...m.rows].map(r=>'<table:table-row>'+r.map(v=>'<table:table-cell office:value-type="string">'+p(v)+'</table:table-cell>').join('')+'</table:table-row>').join('');
- const table='<table:table table:name="Report">'+tableRows+'</table:table>';
- const body=format==='odt'?'<office:text>'+p(m.title)+p(m.description)+p('عدد السجلات: '+m.count)+table+'</office:text>':'<office:spreadsheet>'+table+'</office:spreadsheet>';
- zip.file('content.xml','<?xml version="1.0" encoding="UTF-8"?><office:document-content'+ns+'><office:body>'+body+'</office:body></office:document-content>');
- zip.file('META-INF/manifest.xml','<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2"><manifest:file-entry manifest:full-path="/" manifest:media-type="'+mime+'"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/></manifest:manifest>');
- return zip.generateAsync({type:'nodebuffer',compression:'DEFLATE'});
-}
 async function encodeReport(m,format){
  if(!own(FORMATS,format))throw new Error('صيغة غير مدعومة');
  const headers=m.columns.map(c=>c.label);
  if(format==='csv'||format==='tsv'){const sep=format==='csv'?',':'\t';return Buffer.from('\uFEFF'+[headers,...m.rows].map(r=>r.map(v=>csvCell(v,sep)).join(sep)).join('\r\n'));}
- if(format==='json')return Buffer.from(JSON.stringify(m,null,2));
- if(format==='xml')return Buffer.from('<?xml version="1.0" encoding="UTF-8"?><report><title>'+esc(m.title)+'</title><description>'+esc(m.description)+'</description><count>'+m.count+'</count><rows>'+m.rows.map(r=>'<row>'+r.map((v,i)=>'<field name="'+esc(m.columns[i].key)+'">'+esc(v)+'</field>').join('')+'</row>').join('')+'</rows></report>');
- if(format==='txt')return Buffer.from(lines(m).join('\n'));
- if(format==='md'){const md=v=>clean(v).replace(/[\\|<>\x60]/g,c=>'\\'+c).replace(/\r?\n/g,' ');return Buffer.from('# '+md(m.title)+'\n\n'+md(m.description)+'\n\n'+[headers,headers.map(()=> '---'),...m.rows].map(r=>'| '+r.map(md).join(' | ')+' |').join('\n'));}
- if(format==='html')return Buffer.from(html(m));
+ if(format==='json')return Buffer.from(JSON.stringify(m,null,2)+'\n');
+ if(format==='xml')return Buffer.from(presentation.xmlReport(m));
+ if(format==='txt')return Buffer.from(presentation.plainReport(m));
+ if(format==='md')return Buffer.from(presentation.markdownReport(m));
+ if(format==='html')return Buffer.from(presentation.htmlReport(m,svg(m,false)));
  if(format==='svg')return Buffer.from(svg(m));
- if(format==='rtf')return Buffer.from('{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Tahoma;}}\\rtlpar\\f0\\fs24 '+lines(m).map(rtfText).join('\\par ')+'}');
- if(format==='odt'||format==='ods')return openDocument(m,format);
+ if(format==='rtf')return Buffer.from(presentation.rtfReport(m));
+ if(format==='odt'||format==='ods')return presentation.openDocument(m,format,FORMATS[format]);
  if(format==='pdf')return require('../../lib/simple-pdf').buildSimplePdf({
-  title:m.title,lines:[m.description,'إجمالي السجلات '+m.count+' · المغلقة '+m.closed].filter(Boolean),tables:pdfTables(m)
+  title:m.title,lines:[m.description,presentation.summary(m)].filter(Boolean),tables:pdfTables(m)
  });
  if(format==='docx'){
   const paragraphs=[{text:'ملخص التقرير',heading:true},{text:m.description},
-    {text:'إجمالي السجلات '+m.count+' · المغلقة '+m.closed},
+    {text:presentation.summary(m)},
+    ...presentation.metadata(m).map(([key,value])=>({text:key+' · '+value})),
     {text:'التوزيع حسب '+m.groupLabel,heading:true},...m.groups.map(([label,count])=>({text:label+' · '+count})),
     {text:'تفاصيل السجلات',heading:true}];
   for(const [index,row] of m.rows.entries()){
@@ -135,13 +116,14 @@ async function encodeReport(m,format){
   const ExcelJS=require('exceljs'),book=new ExcelJS.Workbook();
   const {styleReportRows}=require('../../lib/excel-export');
   const sheet=book.addWorksheet('السجلات',{views:[{rightToLeft:true,state:'frozen',ySplit:3}]});
-  sheet.addRows([[m.title],[m.description||('إجمالي السجلات '+m.count+' · المغلقة '+m.closed)],headers,...m.rows.map(row=>row.map(clean))]);
+  sheet.addRows([[m.title],[m.description||presentation.summary(m)],headers,...m.rows.map(row=>row.map(clean))]);
   styleReportRows(sheet,3,m.columns.map(column=>reportColumnWidth(column.key)));
   const stats=book.addWorksheet('الملخص',{views:[{rightToLeft:true,state:'frozen',ySplit:3}]});
-  stats.addRows([[m.title],['إجمالي السجلات '+m.count+' · المغلقة '+m.closed],[m.groupLabel,'العدد'],...m.groups]);
+  stats.addRows([[m.title],[presentation.summary(m)],['المؤشر','القيمة'],...presentation.indicators(m),...presentation.metadata(m),['التوزيع حسب '+m.groupLabel,'العدد'],...m.groups]);
   styleReportRows(stats,3,[52,20]);
   return Buffer.from(await book.xlsx.writeBuffer());
  }
- if(format==='zip'){const JSZip=require('jszip'),zip=new JSZip();for(const f of ['csv','xlsx','docx','pdf','html','json','svg'])zip.file('report.'+f,await encodeReport(m,f));return zip.generateAsync({type:'nodebuffer',compression:'DEFLATE'});}
+ if(format==='zip'){const JSZip=require('jszip'),zip=new JSZip();for(const f of Object.keys(FORMATS).filter(value=>value!=='zip'))zip.file('report.'+f,await encodeReport(m,f));
+  zip.file('README.txt',m.title+'\n'+presentation.summary(m)+'\n'+presentation.metadata(m).map(([k,v])=>k+' · '+v).join('\n'));return zip.generateAsync({type:'nodebuffer',compression:'DEFLATE'});}
 }
 module.exports={buildModel,encodeReport,FORMATS,FIELDS};

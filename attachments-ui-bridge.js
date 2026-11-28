@@ -130,10 +130,14 @@
       '<div data-media-chosen></div><div data-transcripts></div>' +
       '<p class="small-copy" data-transcription-mode></p>' +
       '<p class="small-copy" data-voice-counts role="status"></p>' +
+      '<section class="intake-analysis" data-analysis hidden><p data-analysis-label role="status"></p><progress data-analysis-progress aria-label="تقدم معالجة المحادثة"></progress><p data-analysis-elapsed class="small-copy"></p></section>' +
       '<button type="button" class="btn btn-sm" data-bulk-transcribe hidden>تفريغ التسجيلات المتاحة</button>' +
       '<button type="button" class="btn btn-primary btn-sm" data-smart-summary hidden>تلخيص بالنموذج المحلي</button>' +
       '<button type="button" class="btn btn-sm" data-preview-chat>معاينة مقتطفات المحادثة</button>' +
       '<p class="small-copy" data-summary-mode></p>' +
+      '<details class="intake-analysis" data-retry-panel hidden><summary>إعادة المحاولة</summary>' +
+      '<label class="form-field">ملاحظة للمراجعة (اختياري) <input class="field" maxlength="400" data-retry-note placeholder="مثال: راجع رقم المعاملة وآخر رد"></label>' +
+      '<button type="button" class="btn btn-sm" data-retry-review>إعادة التفريغ الناقص وتدقيق الملخص</button></details>' +
       '<div data-summary-review hidden><label class="form-field">عنوان السجل <input class="field" maxlength="180" data-summary-title></label>' +
       '<div class="form-grid"><label class="form-field">الاسم المقترح <input class="field" maxlength="120" data-review-name></label>' +
       '<label class="form-field">هاتف التواصل <input class="field" dir="ltr" inputmode="tel" maxlength="40" data-review-phone></label>' +
@@ -166,6 +170,32 @@
     const voices = new Map();
     const bulk = find('[data-bulk-transcribe]');
     const smart = find('[data-smart-summary]');
+    const retry = find('[data-retry-review]');
+    let progressClock;
+    function progress(label, done, total) {
+      const container = find('[data-analysis]');
+      const bar = find('[data-analysis-progress]');
+      container.hidden = false;
+      find('[data-analysis-label]').textContent = label;
+      if (total) { bar.max = total; bar.value = done; }
+      else bar.removeAttribute('value');
+      clearInterval(progressClock);
+      const elapsed = find('[data-analysis-elapsed]');
+      elapsed.textContent = '';
+      if (!total) {
+        const start = Date.now();
+        progressClock = setInterval(() => {
+          if (!panel.isConnected) return clearInterval(progressClock);
+          elapsed.textContent = 'الوقت المنقضي ' + Math.floor((Date.now()-start)/1000) + ' ثانية';
+        }, 1000);
+      }
+    }
+    function finishProgress(label) {
+      clearInterval(progressClock);
+      if (label) progress(label,1,1);
+      else find('[data-analysis]').hidden = true;
+    }
+
 
     const summaryReady = requestApi('/api/whatsapp/summary').then(response => {
       canSummarize = response.configured;
@@ -225,6 +255,9 @@
     function clearPreview() {
       clearTimeout(automaticTimer);
       parsed = null;
+      finishProgress();
+      find('[data-retry-panel]').hidden = true;
+      find('[data-retry-note]').value = '';
       invalidateSummary();
       review.hidden = true;
       status.textContent = '';
@@ -326,7 +359,9 @@
             }
           };
           transcribe.addEventListener('click', () => {
-            if (!bulkRunning && (!input.value.trim() || window.confirm('استبدال التفريغ الحالي؟'))) voice.transcribe();
+            if (!bulkRunning && (!input.value.trim() || window.confirm('استبدال التفريغ الحالي؟'))) {
+              voice.transcribe().finally(() => { if (row.isConnected && sender.value) prepareReview(canSummarize); });
+            }
           });
           row.append(transcribe, feedback);
         }
@@ -365,12 +400,24 @@
       find('[data-read-paste]').disabled = true;
       find('[data-read-chat]').disabled = true;
       find('[data-order]').disabled = true;
+      let processedBytes = 0;
+      let processedMs = 0;
+      const totalBytes = pending.reduce((size,voice)=>size+voice.file.size,0);
       try {
         for (const [index, voice] of pending.entries()) {
           if (!panel.isConnected) break;
           bulk.textContent = 'جارٍ تفريغ التسجيل ' + (index + 1) + ' من ' + pending.length;
+          const timeLeft = processedBytes ? Math.ceil(processedMs/processedBytes*(totalBytes-processedBytes)/1000) : 0;
+          progress('تفريغ التسجيل '+(index+1)+' من '+pending.length+' · المتبقي بعد هذا التسجيل '+(pending.length-index-1),index,pending.length);
+          if (timeLeft) find('[data-analysis-elapsed]').textContent = 'التقدير للتفريغ نحو '+timeLeft+' ثانية';
           updateVoiceCounts();
-          if (!voice.input.value.trim()) await voice.transcribe();
+          if (voice.input.value.trim()) continue;
+          const started = Date.now();
+          await voice.transcribe();
+          if (voice.input.value.trim()) {
+            processedBytes += voice.file.size;
+            processedMs += Date.now()-started;
+          }
         }
       } finally {
         bulkRunning = false;
@@ -407,6 +454,7 @@
       status.textContent = parsed.pasted ? '' : 'عدد الرسائل ' + parsed.messages.length +
         ' · وسائط لم تدخل في التصدير ' + parsed.messages.filter(message => message.mediaOmitted).length;
       review.hidden = false;
+      find('[data-retry-panel]').hidden = !(canSummarize || canTranscribe);
       scheduleAutomaticReview();
     }
 
@@ -510,7 +558,8 @@
         suggestion.firstVisibleDate && 'أول رسالة ظاهرة للمرسل: ' + suggestion.firstVisibleDate,
         modelResult?.voiceCount && 'تفريغات أُرسلت للنموذج: ' + modelResult.voiceCount,
         suggestion.untranscribedAudio.length && 'تسجيلات دون نص: ' + suggestion.untranscribedAudio.length + '؛ مضمونها غير متاح للملخص',
-        modelResult?.limited && 'المحادثة طويلة؛ استُخدمت عينة من الرسائل',
+        modelResult?.limited && 'عُرض للنموذج '+modelResult.sampleCount+' من '+modelResult.availableCount+' مقطع نصي',
+
         parsed.pasted && 'أدخل اسم مقدم الطلب وتاريخ التواصل إذا كانا معروفين.',
         !suggestion.summary && 'اكتب الملخص يدويًا إذا كان الطلب واردًا بالصوت فقط.'
       ].filter(Boolean);
@@ -536,62 +585,94 @@
       automaticTimer = setTimeout(async () => {
         await toolsReady;
         if (parsed !== chat || sender.value !== citizen || !panel.isConnected) return;
+        find('[data-retry-panel]').hidden = !(canSummarize || canTranscribe);
         if (canTranscribe) await transcribeAvailable();
         if (parsed !== chat || sender.value !== citizen || !panel.isConnected) return;
         await prepareReview(canSummarize);
       }, 350);
     }
 
-    async function prepareReview(useModel) {
+    async function prepareReview(useModel, thorough = false) {
       const textByMessage = readSummaryInput();
       if (!textByMessage || summaryJobs.has(smart)) return;
       const suggestion = summarizeWhatsAppExport(parsed, { citizenSender: sender.value, transcripts: textByMessage });
       if (!useModel) {
         showSummary(suggestion, textByMessage);
+        finishProgress(suggestion.summary?'المقتطفات جاهزة للمراجعة':'يمكنك كتابة التفريغ أو الملخص للمراجعة');
         return;
       }
       const context = makeWhatsAppSummaryContext(parsed, sender.value, textByMessage);
       if (!context.messages.length) {
         showSummary(suggestion, textByMessage);
+        finishProgress('بانتظار تفريغ أو نص من مقدم الطلب');
         status.textContent = 'لا يوجد نص من مقدم الطلب لتلخيصه. فرّغ تسجيلاته أولًا أو اكتب ملخصًا يدويًا.';
         return;
       }
       const controller = new AbortController();
       summaryJobs.set(smart, controller);
       smart.disabled = true;
+      const apply = find('[data-apply-chat]');
+      apply.disabled = true;
+      const label = thorough ? 'مراجعة الملخص ومطابقة الأرقام' : 'تلخيص المحادثة';
+      progress(label+' · المرحلة الأخيرة');
       smart.textContent = 'جارٍ التلخيص على هذا الجهاز…';
       status.textContent = '';
       try {
         const { summary } = await requestApi('/api/whatsapp/summary', {
           method: 'POST',
-          body: JSON.stringify({ messages: context.messages }),
+          body: JSON.stringify({ messages:context.messages, ...(thorough?{review:true,correction:find('[data-retry-note]').value}:{}) }),
           signal: controller.signal
         });
         if (controller.signal.aborted || !panel.isConnected) return;
         suggestion.details = [
-          ['المشكلة', summary.problem], ['الطلب', summary.request], ['آخر متابعة', summary.followUp]
+          ['المشكلة',summary.problem], ['الطلب',summary.request], ['آخر متابعة',summary.followUp], ['خطوة متابعة مذكورة',summary.nextStep]
         ].filter(([, text]) => text).map(([label, text]) => label + '\n' + text).join('\n\n');
         const cited = new Set(summary.evidenceIds);
         showSummary(suggestion, textByMessage, {
           title: summary.title,
           evidence: context.messages.filter(row => cited.has(row.id)),
           voiceCount: context.messages.filter(row => row.source === 'voice').length,
-          limited: context.limited
+          limited:context.limited,
+          sampleCount:context.messages.length,
+          availableCount:context.availableCount
         });
+        finishProgress('الملخص جاهز للمراجعة');
       } catch (error) {
         if (!controller.signal.aborted && panel.isConnected) {
-          showSummary(suggestion, textByMessage);
+          if (!thorough || !proposal) showSummary(suggestion, textByMessage);
+          finishProgress('تعذّر التحليل الآلي · يمكنك إعادة المحاولة');
           status.textContent = error.message;
         }
       } finally {
         summaryJobs.delete(smart);
+        apply.disabled = false;
         smart.disabled = false;
+        if (controller.signal.aborted && panel.isConnected) finishProgress();
         smart.textContent = 'تلخيص بالنموذج المحلي';
       }
     }
     smart.addEventListener('click', () => {
       clearTimeout(automaticTimer);
       prepareReview(true);
+    });
+
+    retry.addEventListener('click', async () => {
+      if (bulkRunning || summaryJobs.has(smart) || !parsed || !sender.value) return;
+      clearTimeout(automaticTimer);
+      retry.disabled = true;
+      const chat = parsed;
+      const previous = proposal;
+      try {
+        if (canTranscribe) await transcribeAvailable();
+        if (!panel.isConnected || parsed !== chat) return;
+        if (previous && !proposal) {
+          proposal = previous;
+          summaryReview.hidden = false;
+        }
+        await prepareReview(canSummarize,true);
+      } finally {
+        retry.disabled = false;
+      }
     });
 
     find('[data-apply-chat]').addEventListener('click', () => {

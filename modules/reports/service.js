@@ -129,7 +129,8 @@ function createReportsService({ complaintsService }) {
     const complaints = orderedExportRows(filters);
     const { buildComplaintsWorkbook } = require('../../lib/excel-export');
     const buffer = await buildComplaintsWorkbook(complaints, {
-      title: 'تقرير الشكاوى',
+      title: 'تقرير الشكاوى والاستفسارات',
+      slaApproved: complaintsService.readState().state.settings?.slaApproved === true,
       generatedBy: generatedBy || 'system',
       from: filters.from || '',
       to: filters.to || '',

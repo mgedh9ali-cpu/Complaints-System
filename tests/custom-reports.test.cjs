@@ -41,3 +41,25 @@ test('custom PDF signature and remaining text/vector formats',async()=>{
  for(const f of ['svg','rtf','md','txt'])assert.ok((await encodeReport(m,f)).length>10);
  const JSZip=require('jszip'),zip=await JSZip.loadAsync(await encodeReport(m,'zip'));assert.ok(zip.file('report.pdf'));assert.ok(zip.file('report.xlsx'));
 });
+
+test('the ZIP contains each server export with the same scope and an index', async () => {
+ const {loadAsync}=require('jszip');
+ const model=buildModel(service,{columns:'id,summary,status'});
+ const zip=await loadAsync(await encodeReport(model,'zip'));
+ const formats=Object.keys(FORMATS).filter(format=>format!=='zip');
+ assert.ok(zip.file('README.txt'));
+ assert.deepEqual(Object.keys(zip.files).filter(name=>name.startsWith('report.')).sort(),
+   formats.map(format=>'report.'+format).sort());
+ assert.equal(JSON.parse(await zip.file('report.json').async('string')).open,1);
+ for(const format of ['odt','ods']){
+  const office=await loadAsync(await zip.file('report.'+format).async('nodebuffer'));
+  const xml=await office.file('content.xml').async('string');
+  assert.match(xml,/style:writing-mode="rl-tb"/);
+  assert.match(xml,/office:value-type="float"/);
+  assert.match(xml,/#205c51/);
+ }
+ assert.match(await zip.file('report.html').async('string'),/id="report-status"/);
+ assert.match(await zip.file('report.xml').async('string'),/<columns>/);
+ assert.match(await zip.file('report.rtf').async('string'),/\\colortbl/);
+ assert.match(await zip.file('report.md').async('string'),/\| --- \| --- \| --- \|/);
+});

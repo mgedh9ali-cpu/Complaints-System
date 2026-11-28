@@ -206,12 +206,14 @@ function intakeSavedModal(id, elapsed, asDraft = false, filesPending = false) {
   const close = !asDraft && uiCan('complaints.status') ?
     '<button type="button" class="btn" data-action="complete-record" data-intake-close="'+esc(id)+'" data-id="'+esc(id)+'"'+
     (filesPending?' disabled':'')+'>إغلاق السجل</button><button type="button" class="btn" data-action="close-modal">إبقاء السجل مفتوحًا</button>' : '';
+  const reminder = !asDraft && uiCan('complaints.update') ?
+    '<button type="button" class="btn" data-action="set-reminder" data-id="'+esc(id)+'">ضبط تذكير متابعة</button>' : '';
   const content = '<p class="intake-saved-id"><bdi>'+esc(id)+'</bdi></p><p class="small-copy">'+
     (asDraft?'يمكن استكمال الموضوع من صفحة السجل.':'يمكن متابعة السجل من صفحته.')+
     '</p><p class="small-copy" id="intakeAttachmentStatus" role="status">'+(filesPending?'جارٍ حفظ المرفقات…':'')+
     '</p><p class="small-copy">من فتح النموذج إلى الحفظ: '+elapsed+' ثانية.</p>';
   modal(asDraft?'تم حفظ المسودة':'تم فتح السجل','رقم السجل: '+esc(id),content,
-    '<div class="intake-inline-actions">'+close+'<button type="button" class="btn" data-action="intake-view" data-id="'+esc(id)+
+    '<div class="intake-inline-actions">'+close+reminder+'<button type="button" class="btn" data-action="intake-view" data-id="'+esc(id)+
     '">فتح السجل</button><button type="button" class="btn btn-primary" data-action="intake-new">تسجيل سجل آخر</button></div>');
 }
 

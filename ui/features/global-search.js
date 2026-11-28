@@ -3,7 +3,7 @@ function globalSearchModal(prefill){
   prefill = prefill || '';
   modal('بحث عام','ابحث في كل الشكاوى والاستفسارات بالرقم أو الاسم أو الهاتف أو الموضوع',
     '<div class="form-grid"><div class="form-field full"><label for="globalSearchInput">نص البحث</label>'+
-    '<input class="field" id="globalSearchInput" autocomplete="off" placeholder="رقم السجل · الاسم · الهاتف · الموضوع" value="'+esc(prefill)+'"></div>'+
+    '<input class="field" id="globalSearchInput" autocomplete="off" placeholder="رقم السجل · رقم المعاملة · الهاتف · الاسم · الموضوع" value="'+esc(prefill)+'"></div>'+
     '<div class="form-field full" id="globalSearchResults"></div></div>',
     '<button class="btn" data-action="close-modal">إغلاق</button><button class="btn btn-primary" data-action="global-search-go">بحث في السجل</button>');
   const input=$('#globalSearchInput');
@@ -20,10 +20,8 @@ function renderGlobalSearchResults(query){
   const mount=$('#globalSearchResults'); if(!mount) return;
   const q=norm(query);
   if(!q){ mount.innerHTML='<p class="small-copy">اكتب حرفين على الأقل للبحث فوراً في السجلات.</p>'; return; }
-  const rows=db.complaints.filter(function(c){
-    if(c.archivedAt) return false;
-    return norm([c.id,c.name,c.phone,c.summary,c.details,c.province,c.category,c.nature,statusLabel(c.status)].join(' ')).includes(q);
-  }).slice(0,25);
+  const rows=db.complaints.filter(c=>!c.archivedAt).map(c=>({c,score:recordSearchScore(c,q)}))
+    .filter(match=>match.score).sort((a,b)=>b.score-a.score).slice(0,25).map(match=>match.c);
   if(!rows.length){ mount.innerHTML='<div class="risk-note">لا توجد نتائج مطابقة.</div>'; return; }
   mount.innerHTML='<p class="small-copy">عُثر على '+rows.length+(rows.length===25?'+':'')+' نتيجة</p><div class="command-list">'+
     rows.map(function(c){

@@ -98,7 +98,7 @@ function filters(){
   const natures=db.settings.natures||[];
   const layout=typeof registryLayoutMode==='function'?registryLayoutMode():'table';
   return '<div class="table-tools registry-tools registry-compact-tools">'+
-  '<div class="search-box registry-search"><span aria-hidden="true">⌕</span><input class="field" id="complaintSearch" aria-label="بحث في الشكاوى" placeholder="ابحث بالرقم أو الاسم أو الهاتف أو النص..." value="'+esc(searchText)+'"></div>'+
+  '<div class="search-box registry-search"><span aria-hidden="true">⌕</span><input class="field" id="complaintSearch" aria-label="بحث في الشكاوى" placeholder="رقم السجل أو المعاملة، الهاتف، الاسم أو النص" value="'+esc(searchText)+'"></div>'+
   '<div class="filter-actions registry-view-actions">'+
   '<div class="layout-toggle" role="group" aria-label="طريقة العرض">'+
   '<button type="button" class="btn btn-sm layout-btn '+(layout==='table'?'is-active':'')+'" data-action="registry-layout" data-layout="table" aria-pressed="'+(layout==='table')+'">جدول</button>'+
@@ -128,9 +128,8 @@ function filters(){
 function filteredComplaints(){
   quickView=normalizeRegistryQueue(quickView);
   const q=norm(searchText);
-  return db.complaints.filter(c=>
+  const rows=db.complaints.filter(c=>
     (quickView==='archived'?Boolean(c.archivedAt):!c.archivedAt)&&
-    (!q||norm([c.id,c.name,c.phone,c.province,c.entity,c.category,c.nature,c.summary,c.details,statusLabel(c.status),recordTypeOf(c)].join(' ')).includes(q))&&
     (statusFilter==='all'||c.status===statusFilter||(statusFilter==='in_progress'&&['awaiting_reply','awaiting_approval'].includes(c.status)))&&
     (priorityFilter==='all'||c.priority===priorityFilter)&&
     (categoryFilter==='all'||c.category===categoryFilter)&&
@@ -145,6 +144,8 @@ function filteredComplaints(){
       (quickView==='new-today'&&!['closed','cancelled'].includes(c.status)&&isCreatedToday(c))||
       (quickView==='urgent-no-reply'&&!['closed','cancelled'].includes(c.status)&&c.priority==='urgent'&&!c.reply))
   );
+  return q ? rows.map(c=>({c,score:recordSearchScore(c,q)})).filter(match=>match.score)
+    .sort((a,b)=>b.score-a.score).map(match=>match.c) : rows;
 }
 
 function complaintsPage(){

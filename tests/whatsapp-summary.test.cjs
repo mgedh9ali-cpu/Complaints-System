@@ -119,3 +119,32 @@ test('explains Syrian phrases to the model while preserving the original message
   });
   assert.equal((await service.summarize(messages)).status, 200);
 });
+
+test('an explicit retry uses the configured local review model and supports grounded next steps', async () => {
+  const sample = [
+    {id:1,role:'citizen',source:'text',text:'معاملتي رقم ٧٤٢'},
+    {id:2,role:'other',source:'text',text:'أرسل نسخة من الإيصال لمتابعة المعاملة'}
+  ];
+  const service=createLocalSummarizer({model:'qwen3:4b',reviewModel:'qwen3:8b',request:async (path,body)=>{
+    assert.equal(body.model,'qwen3:8b');
+    if(path==='/api/show')return modelInfo;
+    assert.match(body.messages[0].content,/طابق الأرقام/);
+    assert.equal(JSON.parse(body.messages[1].content).operatorNote,'دقق بالرقم ٧٤٢');
+    return {done:true,done_reason:'stop',message:{content:JSON.stringify({
+      title:'متابعة المعاملة',problem:'يريد متابعة المعاملة ٧٤٢',request:'متابعة الطلب',
+      followUp:'طلب المكتب الإيصال',nextStep:'إرسال نسخة من الإيصال',evidenceIds:[1,2]
+    })}};
+  }});
+  const result=await service.summarize(sample,undefined,{review:true,correction:'دقق بالرقم ٧٤٢'});
+  assert.equal(result.summary.nextStep,'إرسال نسخة من الإيصال');
+});
+
+test('a number absent from the reviewed messages is rejected instead of being saved in the proposed summary', async () => {
+  const service=createLocalSummarizer({model:'qwen3:4b',request:async path=>path==='/api/show'?modelInfo:{
+    done:true,done_reason:'stop',message:{content:JSON.stringify({
+      title:'معاملة 7429',problem:'طلب متابعة.',request:'استفسار',followUp:'',evidenceIds:[1]
+    })}
+  }});
+  const result=await service.summarize([{id:1,role:'citizen',source:'text',text:'أريد متابعة المعاملة ٧٤٢'}]);
+  assert.equal(result.status,503);
+});

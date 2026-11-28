@@ -24,13 +24,14 @@ function grab(source, name) {
 test('persian keyboard letters and eastern digits match the arabic office spelling', () => {
   const format = fs.readFileSync(path.join(__dirname, '../ui/core/format.js'), 'utf8');
   const routes = fs.readFileSync(path.join(__dirname, '../modules/complaints/routes.js'), 'utf8');
-  const norm = vm.runInNewContext(grab(format, 'norm') + '\nnorm');
+  const norm = vm.runInNewContext(grab(format, 'normalizeSearchDigits') + '\n' + grab(format, 'norm(') + '\nnorm');
   const { normalizeText, normalizePhone } = vm.runInNewContext(
     grab(routes, 'normalizeText') + '\n' + grab(routes, 'normalizePhone') + '\n({normalizeText, normalizePhone})'
   );
   const arabic = 'علي كريم';
   const persian = 'علی کریم';
   assert.equal(norm(persian), norm(arabic));
+  assert.equal(norm('٧٤٢'),norm('742'));
   assert.equal(normalizeText(persian), normalizeText(arabic));
   assert.equal(norm(persian), normalizeText(persian));
   assert.equal(normalizeText('مؤسسة'), normalizeText('موسسه'));
