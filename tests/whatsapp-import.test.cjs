@@ -137,3 +137,17 @@ test('recognizes Syrian digit-by-digit phone dictation after an explicit phone l
   const unrelated=parsePastedWhatsAppText('رقم المعاملة 742، عندي موعد');
   assert.equal(summarizeWhatsAppExport(unrelated,{citizenSender:unrelated.messages[0].sender}).phone,null);
 });
+
+test('traces extracted contact details and the last other-party message to their original entries', () => {
+  const parsed = parseWhatsAppExport([
+    '28/11/2026, 10:00 - مواطن: اسمي أحمد خالد',
+    '28/11/2026, 10:01 - مواطن: رقم هاتفي 0999000000',
+    '28/11/2026, 10:02 - المكتب: تم الاستلام',
+    '28/11/2026, 10:03 - مواطن: PTT-20261128-WA0001.opus (file attached)',
+    '28/11/2026, 10:04 - المكتب: تم الاستلام'
+  ].join('\n'));
+  const summary = summarizeWhatsAppExport(parsed, {
+    citizenSender: 'مواطن', transcripts: { 4: 'رقم المعاملة ٧٤٢' }
+  });
+  assert.deepEqual(summary.sourceIds, { name: 1, phone: 2, reference: 4, lastReply: 5 });
+});

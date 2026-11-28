@@ -46,7 +46,9 @@ function createAttachmentsRouter({
     storage: multer.memoryStorage(),
     limits: {
       fileSize: attachmentsService.MAX_FILE_SIZE,
-      files: attachmentsService.MAX_FILES_PER_COMPLAINT
+      files: attachmentsService.MAX_FILES_PER_COMPLAINT,
+      fields: 0,
+      parts: attachmentsService.MAX_FILES_PER_COMPLAINT + 1
     }
   });
 

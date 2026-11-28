@@ -142,6 +142,8 @@
       '<div class="form-grid"><label class="form-field">الاسم المقترح <input class="field" maxlength="120" data-review-name></label>' +
       '<label class="form-field">هاتف التواصل <input class="field" dir="ltr" inputmode="tel" maxlength="40" data-review-phone></label>' +
       '<label class="form-field">رقم المعاملة أو الطلب <input class="field" maxlength="40" data-review-reference></label></div>' +
+      '<section class="whatsapp-sources" data-field-sources hidden><h3>مصادر البيانات</h3><div data-source-buttons></div>'+
+      '<div class="whatsapp-source-preview" data-source-preview hidden tabindex="-1"><p data-source-meta></p><p data-source-text></p><div data-source-audio></div></div></section>' +
       '<section data-important hidden><h3>أهم النقاط</h3><ul></ul></section>' +
       '<label class="form-field">ملخص المحادثة <textarea class="textarea-field" rows="5" maxlength="10000" data-summary></textarea></label>' +
       '<p class="small-copy" data-summary-meta></p><details data-summary-evidence hidden><summary>الرسائل التي استند إليها الملخص</summary><ol></ol></details>' +
@@ -520,6 +522,54 @@
       return Object.fromEntries([...voices].map(([id, voice]) => [id, voice.input.value]));
     }
 
+    function renderReviewSources(suggestion, textByMessage) {
+      const sources = find('[data-field-sources]');
+      const buttons = find('[data-source-buttons]');
+      const preview = find('[data-source-preview]');
+      const audio = find('[data-source-audio]');
+      const fields = [
+        ['name','مصدر الاسم'], ['phone','مصدر الهاتف'], ['reference','مصدر رقم المعاملة'],
+        ['lastReply','آخر رسالة للطرف الآخر']
+      ];
+      const messages = new Map(parsed.messages.map(message => [message.id, message]));
+      const senderMessage = parsed.messages.find(message => message.sender === sender.value);
+      buttons.replaceChildren();
+      audio.replaceChildren();
+      preview.hidden = true;
+      for (const [field, label] of fields) {
+        const sourceId = suggestion.sourceIds[field];
+        const nameFromSender = field === 'name' && !sourceId && find('[data-review-name]').value;
+        const fromSender = nameFromSender || (field === 'phone' && suggestion.phone === sender.value);
+        const message = nameFromSender ? senderMessage : messages.get(sourceId);
+        if (!message) continue;
+        const file = voices.get(message.id)?.file;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-sm';
+        button.dataset.reviewSource = field;
+        button.textContent = label;
+        button.addEventListener('click', () => {
+          const sourceLabel = fromSender ? label + ' في بيانات المرسل' : label;
+          find('[data-source-meta]').textContent = [sourceLabel, message.sender, message.date || message.dateRaw, message.timeRaw].filter(Boolean).join(' · ');
+          const originalText = message.audio ? textByMessage[message.id] || 'لا يوجد تفريغ لهذا التسجيل.' : message.text;
+          find('[data-source-text]').textContent = fromSender ? message.sender : originalText;
+          audio.replaceChildren();
+          if (file && !fromSender) {
+            const play = document.createElement('button');
+            play.type = 'button';
+            play.className = 'btn btn-sm';
+            play.textContent = 'تشغيل التسجيل الأصلي';
+            play.addEventListener('click', () => showAudioPlayer(play, file));
+            audio.append(play);
+          }
+          preview.hidden = false;
+          preview.focus();
+        });
+        buttons.append(button);
+      }
+      sources.hidden = !buttons.childElementCount;
+    }
+
     function showSummary(suggestion, textByMessage, modelResult) {
       proposal = suggestion;
       const title = modelResult?.title || suggestion.summary.split(/\r?\n/, 1)[0].trim();
@@ -529,11 +579,13 @@
         (!parsed.pasted && !parsed.standaloneAudio && !suggestion.phone ? sender.value.slice(0,120) : '');
       find('[data-review-phone]').value = suggestion.phone || '';
       find('[data-review-reference]').value = suggestion.reference || '';
+      renderReviewSources(suggestion, textByMessage);
       const important = find('[data-important]');
       const points = $('ul', important);
       points.replaceChildren();
       for (const point of suggestion.points) {
         const item = document.createElement('li');
+        item.dataset.speaker = point.role;
         item.textContent = (point.role === 'citizen' ? 'مقدم الطلب' : 'الطرف الآخر') + ' · ' + point.text;
         points.append(item);
       }

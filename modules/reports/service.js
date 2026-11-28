@@ -74,16 +74,16 @@ function createReportsService({ complaintsService }) {
 
   function buildSummaryReport(filters = {}, generatedBy) {
     const complaints = applyFilters(listComplaints(filters.includeArchived === true), filters);
-    const byStatus = {};
-    const byProvince = {};
-    const byCategory = {};
+    const byStatus = new Map();
+    const byProvince = new Map();
+    const byCategory = new Map();
     for (const c of complaints) {
       const st = reportDisplayStatus(c.status) || 'unknown';
-      byStatus[st] = (byStatus[st] || 0) + 1;
+      byStatus.set(st, (byStatus.get(st) || 0) + 1);
       const pr = c.province || '—';
-      byProvince[pr] = (byProvince[pr] || 0) + 1;
+      byProvince.set(pr, (byProvince.get(pr) || 0) + 1);
       const cat = c.category || '—';
-      byCategory[cat] = (byCategory[cat] || 0) + 1;
+      byCategory.set(cat, (byCategory.get(cat) || 0) + 1);
     }
     const slaApproved = complaintsService.readState().state.settings?.slaApproved === true;
     const now = Date.now();
@@ -93,7 +93,13 @@ function createReportsService({ complaintsService }) {
       generatedAt: new Date().toISOString(),
       generatedBy: generatedBy || 'system',
       filters,
-      totals: { all: complaints.length, byStatus, byProvince, byCategory, late },
+      totals: {
+        all: complaints.length,
+        byStatus: Object.fromEntries(byStatus),
+        byProvince: Object.fromEntries(byProvince),
+        byCategory: Object.fromEntries(byCategory),
+        late
+      },
       complaints: complaints.map((c) => ({
         id: c.id,
         name: c.name,

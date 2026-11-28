@@ -112,3 +112,10 @@ test('completed records remain searchable in reports and exports but do not coun
  assert.equal(service.buildSummaryReport({status:'closed',category:'مياه'}).totals.byStatus.closed,3);
  assert.equal(service.buildCsv({status:'closed'}).count,3);
 });
+
+test('summary totals preserve literal category labels and count each occurrence', () => {
+ const records = ['constructor', '__proto__', 'constructor'].map(category => ({category, status:'new'}));
+ const service = createReportsService({complaintsService:{readState:()=>({state:{complaints:records}})}});
+ const {byCategory} = service.buildSummaryReport().totals;
+ assert.deepEqual(byCategory, {constructor:2, ['__proto__']:1});
+});

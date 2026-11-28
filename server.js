@@ -289,10 +289,10 @@ app.get(Object.keys(PUBLIC_FILES), (req, res, next) => {
 });
 
 app.use((err, req, res, next) => {
-  logger.requestError(err, req);
-  if (res.headersSent) return next(err);
   const status = err.type === 'entity.too.large' ? 413 :
     err.type === 'entity.parse.failed' || err.name === 'MulterError' ? 400 : 500;
+  logger.requestError(status, req);
+  if (res.headersSent) return next(err);
   res.status(status).json({ error: status === 413 ? 'حجم الطلب أكبر من المسموح.' :
     status === 400 ? 'بيانات الطلب أو المرفقات غير صالحة.' : 'خطأ داخلي في الخادم.' });
 });

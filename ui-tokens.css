@@ -924,3 +924,13 @@ html .intake-quick .intake-save-actions > [data-action="intake-settings"] {
 .intake-analysis[open] > summary { margin-block-end:8px; }
 .intake-analysis progress { inline-size:100%; display:block; accent-color:var(--button-primary-bg); }
 .intake-analysis .btn { margin-block-start:8px; }
+
+.whatsapp-sources { padding:12px 14px; border:1px solid var(--line); border-inline-start:4px solid #4b8ca1; border-radius:12px; background:color-mix(in srgb,var(--surface) 94%,#4b8ca1); }
+.whatsapp-sources h3 { font-size:14px; margin:0 0 8px; }
+.whatsapp-sources [data-source-buttons] { display:flex; flex-wrap:wrap; gap:7px; }
+.whatsapp-source-preview { margin-block-start:9px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--surface); }
+.whatsapp-source-preview > p { margin-block:3px 8px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.whatsapp-source-preview [data-source-meta] { font-weight:700; }
+.whatsapp-source-preview audio { max-inline-size:100%; }
+[data-important] li[data-speaker] { border-inline-start:3px solid #4f9c77; padding-inline-start:8px; }
+[data-important] li[data-speaker=other] { border-inline-start-color:#bd8b43; }
