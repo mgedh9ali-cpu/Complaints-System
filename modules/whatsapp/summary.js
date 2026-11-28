@@ -27,6 +27,7 @@ const SYSTEM_PROMPT = [
   'قد يكون النص باللهجة السورية: افهم كلمات مثل شو وشلون وإيمتى ولهلق ولسا وبدي وما حدا رد، وصغ المعنى بالفصحى.',
   'صغ request بالفصحى، مثل معرفة حالة الطلب لعبارة بدي أعرف وين وصل طلبي، ومعرفة موعد المراجعة لعبارة إيمتى فيني راجع.',
   'لهلق ما حدا رد تعني أن صاحب الرسالة يقول إنه لم يتلق ردًّا حتى وقت كتابتها. إذا غاب الطرف الآخر، اترك followUp فارغًا.',
+  'الحقل clarifiedText يشرح تعبيرات عامية واضحة في الرسالة نفسها. استخدمه لفهم المقصود، واحتفظ برقم الرسالة.',
   'حافظ على نفي المتحدث ونسبة الكلام لصاحبه. إذا التبس التعبير العامي أو التفريغ، اذكر الالتباس أو اترك الحقل فارغًا.',
   'مصدر voice تفريغ تسجيل. تعامل معه كرسالة من صاحبها. evidenceIds أرقام الرسائل التي تستند إليها أهم النقاط.'
 ].join('\n');
@@ -86,6 +87,16 @@ function normalizeMessages(messages) {
   return clean.some(row => row.role === 'citizen') ? clean : null;
 }
 
+function clarifySyrianPhrases(row) {
+  const clarifiedText = row.text
+    .replace(/(?:بدي|حابب) (?:أعرف|اعرف) وين وصل (?:طلبي|الطلب)/g, 'أريد معرفة حالة الطلب')
+    .replace(/وين وصل(?:ت)? المعاملة/g, 'ما حالة المعاملة الآن')
+    .replace(/شو (?:الوراق|الورق|الأوراق) اللي لازم جيبها/g, 'ما الوثائق المطلوبة')
+    .replace(/(?:إيمتى|ايمتى|أيمتى|إمتى|امتى) فيني راجع/g, 'متى يمكنني المراجعة')
+    .replace(/(?:لهلق|لهلأ|لهلا|لسا) ما حدا رد/g, 'لم أتلق ردًا حتى الآن');
+  return clarifiedText === row.text ? row : { ...row, clarifiedText };
+}
+
 function readSummary(result, evidence) {
   if (result?.done !== true || result.done_reason !== 'stop' || typeof result.message?.content !== 'string') return null;
   const value = JSON.parse(result.message.content);
@@ -125,7 +136,7 @@ function createLocalSummarizer({ model = process.env.WHATSAPP_SUMMARY_MODEL, req
         model,
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: JSON.stringify({ messages: evidence }) }
+          { role: 'user', content: JSON.stringify({ messages: evidence.map(clarifySyrianPhrases) }) }
         ],
         stream: false,
         think: false,

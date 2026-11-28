@@ -98,3 +98,24 @@ test('drops a model-generated follow-up when the conversation contains only the 
   const result = await service.summarize([{ id: 1, role: 'citizen', source: 'text', text: 'إيمتى فيني راجع؟' }]);
   assert.deepEqual(result, { status: 200, summary: { ...draft, followUp: '' } });
 });
+
+test('explains Syrian phrases to the model while preserving the original message and its reference', async () => {
+  const messages = [{ id: 7, role: 'citizen', source: 'voice',
+    text: 'لهلق ما حدا رد. بدي أعرف وين وصل طلبي، وإيمتى فيني راجع؟' }];
+  const service = createLocalSummarizer({
+    model: 'qwen3:4b',
+    request: async (path, body) => {
+      if (path === '/api/show') return modelInfo;
+      const [row] = JSON.parse(body.messages[1].content).messages;
+      assert.equal(row.text, messages[0].text);
+      assert.equal(row.id, 7);
+      assert.match(row.clarifiedText, /لم أتلق ردًا حتى الآن/);
+      assert.match(row.clarifiedText, /معرفة حالة الطلب/);
+      assert.match(row.clarifiedText, /متى يمكنني المراجعة/);
+      return { done: true, done_reason: 'stop', message: { content: JSON.stringify({
+        title: 'متابعة طلب', problem: 'لم يتلق ردًا.', request: 'معرفة حالة الطلب.', followUp: '', evidenceIds: [7]
+      }) } };
+    }
+  });
+  assert.equal((await service.summarize(messages)).status, 200);
+});
