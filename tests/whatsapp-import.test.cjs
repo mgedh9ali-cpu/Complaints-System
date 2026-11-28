@@ -73,3 +73,34 @@ test('retains late updates and substantive voice evidence in longer chats', () =
   assert.match(result.summary, /هذه آخر الملاحظات/);
   assert.doesNotMatch(result.summary, /السلام عليكم/);
 });
+
+test('pasted Syrian Arabic suggests the record type without assigning a date or phone', () => {
+  const { parsePastedWhatsAppText, makeWhatsAppSummaryContext } = require('../lib/whatsapp-import');
+  const cases = [
+    ['يعطيكن العافية !\n\nشو الوراق اللي لازم جيبها؟', 'inquiry', 'شو الوراق اللي لازم جيبها؟'],
+    ['من أسبوعين عم راجع، ولهلق ما حدا رد. بدي أعرف وين وصل طلبي.', 'complaint', 'لهلق ما حدا رد'],
+    ['ما عندي شكوى. إيمتى فيني راجع؟', 'inquiry', 'إيمتى'],
+    ['معكن محمد من المكتب', null, 'معكن محمد']
+  ];
+  for (const [text, type, quote] of cases) {
+    const parsed = parsePastedWhatsAppText(text);
+    const sender = parsed.messages[0].sender;
+    const summary = summarizeWhatsAppExport(parsed, { citizenSender: sender });
+    assert.equal(summary.suggestedType, type);
+    assert.equal(summary.firstVisibleDate, null);
+    assert.equal(summary.phone, null);
+    assert.ok(summary.summary.includes(quote));
+    assert.ok(makeWhatsAppSummaryContext(parsed, sender, {}).messages.every(row => !row.text.startsWith('يعطيكن')));
+  }
+  assert.throws(() => parsePastedWhatsAppText(' '));
+  assert.throws(() => parsePastedWhatsAppText('س'.repeat(10001)));
+});
+
+test('a Syrian Arabic voice transcript participates in the record-type suggestion', () => {
+  const parsed = parseWhatsAppExport('28/11/2026, 10:01 - مواطن: PTT-20261128-WA0001.opus (file attached)');
+  const result = summarizeWhatsAppExport(parsed, {
+    citizenSender: 'مواطن', transcripts: { 1: 'إيمتى بيطلع القرار؟' }
+  });
+  assert.equal(result.suggestedType, 'inquiry');
+  assert.deepEqual(result.untranscribedAudio, []);
+});

@@ -83,3 +83,18 @@ test('rejects remote models before providing messages and rejects fabricated evi
   assert.equal((await malformed.summarize([rows[1], rows[0]])).status, 400);
   assert.equal((await createLocalSummarizer({ model: 'qwen3:cloud' }).summarize(rows)).status, 503);
 });
+
+test('drops a model-generated follow-up when the conversation contains only the citizen', async () => {
+  const draft = {
+    title: 'موعد المراجعة', problem: 'يريد معرفة موعد المراجعة.',
+    request: 'معرفة متى يمكنه الحضور.', followUp: 'أفاد المكتب بأنه يمكنه الحضور.', evidenceIds: [1]
+  };
+  const service = createLocalSummarizer({
+    model: 'qwen3:4b',
+    request: async path => path === '/api/show' ? modelInfo : {
+      done: true, done_reason: 'stop', message: { content: JSON.stringify(draft) }
+    }
+  });
+  const result = await service.summarize([{ id: 1, role: 'citizen', source: 'text', text: 'إيمتى فيني راجع؟' }]);
+  assert.deepEqual(result, { status: 200, summary: { ...draft, followUp: '' } });
+});

@@ -1,6 +1,50 @@
 /* Single-screen intake; keep the shared draft/file state used by attachments. */
 let intakeWizard = { step: 1, recordType: 'complaint', data: {}, files: [] };
 const intakeTypes = { complaint: 'شكوى', inquiry: 'استفسار', contact: 'تواصل' };
+const intakeSources = [
+  { value: 'phone', label: 'الهاتف' }, { value: 'whatsapp', label: 'واتساب' },
+  { value: 'telegram', label: 'تلغرام' }, { value: 'other', label: 'أخرى' }
+];
+const intakeReadyTitles = {
+  complaint: ['تأخّر إنجاز معاملة', 'طلب مراجعة قرار', 'عدم الرد على طلب سابق'],
+  inquiry: ['الاستفسار عن الأوراق المطلوبة', 'الاستفسار عن حالة معاملة', 'الاستفسار عن موعد المراجعة'],
+  contact: ['متابعة طلب سابق', 'تزويد الجهة بمعلومات إضافية', 'تحديث بيانات التواصل']
+};
+
+function intakePreferenceKey() {
+  const draftKey = complaintDraftStorageKey();
+  return draftKey ? draftKey + ':preferences' : null;
+}
+function readIntakePreferences() {
+  try {
+    const key = intakePreferenceKey();
+    if (key) return JSON.parse(localStorage.getItem(key)) || {};
+  } catch {}
+  return {};
+}
+function intakePreferencesHtml() {
+  const preferences = readIntakePreferences();
+  return '<details class="intake-additional"><summary>تفضيلات الإدخال</summary><div class="form-grid">' +
+    '<label class="form-field">قناة الورود للسجلات الجديدة<select class="select-field" data-intake-source-preference>' +
+    intakeSources.map(({ value, label }) => '<option value="' + value + '"' +
+      (value === preferences.source ? ' selected' : '') + '>' + label + '</option>').join('') + '</select></label>' +
+    '<label class="intake-check"><input type="checkbox" data-intake-details-preference' +
+    (preferences.detailsOpen === true ? ' checked' : '') + '> فتح التصنيف والجهة والمرفقات تلقائيًا</label>' +
+    '<div class="form-field full"><button type="button" class="btn btn-sm" data-action="intake-save-preferences">حفظ تفضيلات الإدخال</button></div></div></details>';
+}
+function saveIntakePreferences() {
+  const key = intakePreferenceKey();
+  if (!key) return;
+  try {
+    localStorage.setItem(key, JSON.stringify({
+      source: $('[data-intake-source-preference]').value,
+      detailsOpen: $('[data-intake-details-preference]').checked
+    }));
+    toast('تم حفظ التفضيلات للسجلات الجديدة.');
+  } catch {
+    toast('تعذر حفظ تفضيلات الإدخال.', 'error');
+  }
+}
 let intakeDraftFiles = { owner: null, files: [] };
 let intakeDraftTimer = null, intakePhoneTimer = null;
 function cancelIntakeTimers(){
@@ -30,6 +74,7 @@ function scheduleIntakePhoneHint(){
 function intakeCollectVisible() {
   const form = $('#newComplaintForm');
   if (!form) return;
+  intakeWizard.detailsOpen = !!$('#intakeAdditional', form)?.open;
   form.querySelectorAll('input, select, textarea').forEach(el => {
     if (el.type === 'file' || !el.id) return;
     intakeWizard.data[el.id] = el.type === 'checkbox' ? el.checked : el.value;
@@ -68,25 +113,27 @@ function intakeQuickFormHtml() {
   return '<p class="intake-section-label" id="intakeTypeLabel">نوع السجل</p><div class="intake-record-type" role="group" aria-labelledby="intakeTypeLabel">'+
     Object.entries(intakeTypes).map(([type,label])=>'<button type="button" class="btn btn-sm" data-action="intake-pick-type" data-type="'+type+'" aria-pressed="'+(type===intakeWizard.recordType)+'">'+label+'</button>').join('')+'</div>'+
     '<div class="form-grid">'+
-    intakeTextField('ملخص '+label,'cSummary',{required:true,max:180,full:true,placeholder:'اكتب موضوع السجل باختصار'})+
+    intakeTextField('عنوان '+label,'cSummary',{required:true,max:180,full:true,placeholder:'اكتب موضوع السجل باختصار'})+
+    '<details class="form-field full intake-ready-titles"><summary>عناوين جاهزة</summary><div class="intake-inline-actions">'+
+    intakeReadyTitles[type].map(title => '<button type="button" class="btn btn-sm" data-intake-title="'+esc(title)+'">'+esc(title)+'</button>').join('')+'</div></details>'+
     intakeTextField((type === 'complaint' ? 'اسم مقدم الشكوى' : 'اسم المتصل') + ' (اختياري)','cName',{list:'intakeNames',placeholder:'الاسم الكامل',hint:'اترك الاسم فارغًا عند عدم معرفته.'})+
     intakeTextField('الهاتف (اختياري)','cPhone',{type:'tel',max:40,placeholder:'09XXXXXXXX'})+
-    '<div class="form-field full"><div id="duplicateMount" class="intake-phone-hint" role="status" aria-live="polite"></div></div></div>'+
+    '<div class="form-field full"><div id="duplicateMount" class="intake-phone-hint" role="status" aria-live="polite"></div></div>'+
+    selectField('قناة الورود','cSource',intakeSources,d.cSource||'phone',false)+
+    field('تاريخ أول تواصل','cFirstContactDate',d.cFirstContactDate ?? '', 'date',false)+
+    '<div class="form-field full"><label for="cDetails">تفاصيل '+label+' (اختياري)</label><textarea class="textarea-field" rows="5" id="cDetails" maxlength="10000" aria-describedby="cDetailsError">'+esc(d.cDetails||'')+'</textarea><p class="field-error" id="cDetailsError" hidden></p></div></div>'+
     '<datalist id="intakeNames">'+intakeSuggestions('name')+'</datalist>'+
     '<datalist id="intakeEntities">'+intakeSuggestions('entity',recordOptions('entities'))+'</datalist>'+
     '<datalist id="intakeCategories">'+intakeSuggestions('category',recordOptions('categories'))+'</datalist>'+
-    '<details class="intake-additional" id="intakeAdditional"><summary><span>تفاصيل إضافية</span> <span class="small-copy">اختياري</span></summary><div class="form-grid">'+
+    '<details class="intake-additional" id="intakeAdditional"'+(intakeWizard.detailsOpen?' open':'')+'><summary><span>التصنيف والجهة والمرفقات</span></summary><div class="form-grid">'+
     intakeTextField('الجهة (إن عُرفت)','cEntity',{list:'intakeEntities'})+
     intakeTextField('التصنيف (إن عُرف)','cCategory',{list:'intakeCategories'})+
-    '<div class="form-field full"><label for="cDetails">التفاصيل المطولة (اختياري)</label><textarea class="textarea-field" id="cDetails" maxlength="10000" aria-describedby="cDetailsError">'+esc(d.cDetails||'')+'</textarea><p class="field-error" id="cDetailsError" hidden></p></div>'+
     selectField('المحافظة','cProvince',db.settings.provinces,d.cProvince||'',false)+
     selectField('طبيعة السجل','cNature',db.settings.natures||[],d.cNature||'',false)+
     selectField('الأولوية','cPriority',db.settings.priorities,d.cPriority||'normal',false)+
-    selectField('قناة الورود','cSource',[{value:'phone',label:'الهاتف'},{value:'whatsapp',label:'واتساب'},{value:'telegram',label:'تلغرام'},{value:'other',label:'أخرى'}],d.cSource||'phone',false)+
-    field('تاريخ أول تواصل','cFirstContactDate',intakeWizard.whatsappImported ? d.cFirstContactDate : d.cFirstContactDate || workDayKey(new Date()),'date',false)+
     '<div class="form-field"><label for="cRelatedToCurrent">متعلق بالوضع الحالي</label><select class="select-field" id="cRelatedToCurrent">'+[['unknown','غير محدد'],['yes','نعم'],['no','لا']].map(([v,l])=>'<option value="'+v+'" '+((d.cRelatedToCurrent||'unknown')===v?'selected':'')+'>'+l+'</option>').join('')+'</select></div></div>'+
     '<div id="intakeAttachmentsMount"></div>'+(!intakeWizard.whatsappImported ?
-    '<p class="small-copy">تُحفظ بيانات المسودة على هذا الجهاز. بعد إعادة تشغيل التطبيق أعد اختيار المرفقات قبل الحفظ.</p>' : '')+'</details>';
+    '<p class="small-copy">تُحفظ بيانات المسودة على هذا الجهاز. بعد إعادة تشغيل التطبيق أعد اختيار المرفقات قبل الحفظ.</p>' : '')+'</details>'+intakePreferencesHtml();
 }
 
 function intakeTitle() { return 'تسجيل ' + intakeTypes[intakeWizard.recordType]; }
@@ -96,7 +143,7 @@ function intakeNeedsCompletion() {
 }
 function intakeFooterHtml() {
   return '<div class="intake-save-actions"><span class="small-copy">Ctrl + Enter للحفظ</span>'+
-    (uiCan('settings.manage')?'<button type="button" class="btn" data-action="intake-settings">خيارات التسجيل</button>':'')+
+    (uiCan('settings.manage')?'<button type="button" class="btn" data-action="intake-settings">إدارة القوائم</button>':'')+
     '<button type="button" class="btn" data-action="close-modal">إلغاء</button>'+
     '<button type="button" class="btn btn-primary" data-action="save-complaint">حفظ السجل</button></div>';
 }
@@ -131,7 +178,9 @@ function newComplaint() {
   if(!uiCan('complaints.create'))return toast('لا تملك صلاحية إنشاء شكوى.','error');
   preserveIntakeDraft();
   cancelIntakeTimers();
-  intakeWizard={step:1,recordType:'complaint',data:{...intakeDefaults,cFirstContactDate:workDayKey(new Date()),cSource:'phone',cPriority:'normal'},files:[],priorDraft:readComplaintDraft(),priorFiles:intakeDraftFiles.owner===complaintDraftStorageKey()?[...intakeDraftFiles.files]:[],startedAt:Date.now()};
+  const preferences = readIntakePreferences();
+  const source = intakeSources.some(option => option.value === preferences.source) ? preferences.source : 'phone';
+  intakeWizard={step:1,recordType:'complaint',detailsOpen:preferences.detailsOpen === true,data:{...intakeDefaults,cFirstContactDate:workDayKey(new Date()),cSource:source,cPriority:'normal'},files:[],priorDraft:readComplaintDraft(),priorFiles:intakeDraftFiles.owner===complaintDraftStorageKey()?[...intakeDraftFiles.files]:[],startedAt:Date.now()};
   renderIntakeWizard();
 }
 function intakePickType(type) {
@@ -231,6 +280,7 @@ function restoreComplaintDraft() {
     const draft = matchingIntakeDraft();
     if (!draft || draft._ownerUserId !== String(authenticatedUser?.id || '')) return;
     intakeWizard.whatsappImported = false;
+    intakeWizard.firstContactEdited = !!draft.cFirstContactDate;
     intakeWizard.data = Object.assign({}, draft);
     if (Object.hasOwn(intakeTypes, draft._recordType)) {
       intakeWizard.recordType = draft._recordType;
@@ -338,8 +388,19 @@ async function createComplaint(asDraft = false, addAnother = false) {
 }
 
 document.addEventListener('click',function(e){
+  const title = e.target.closest('[data-intake-title]');
+  if (title) {
+    const field = $('#cSummary');
+    if (field && !field.value.trim()) {
+      field.value = title.dataset.intakeTitle;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    field?.focus?.();
+    return;
+  }
   const el=e.target.closest('[data-action]');if(!el)return;
   const action=el.dataset.action;
+  if(action==='intake-save-preferences'){e.preventDefault();saveIntakePreferences();}
   if(action==='intake-pick-type'){e.preventDefault();intakePickType(el.dataset.type);}
   if(action==='intake-new'){e.preventDefault();newComplaint();}
   if(action==='intake-view'){e.preventDefault();detailModal(el.dataset.id);}
@@ -349,10 +410,12 @@ document.addEventListener('input',function(e){
   if(!e.target.closest?.('#newComplaintForm'))return;
   const error=$('#'+e.target.id+'Error');if(error){error.hidden=true;error.textContent='';}e.target.removeAttribute?.('aria-invalid');
   if(intakeSavePending)return;
+  if (e.target.id === 'cFirstContactDate') intakeWizard.firstContactEdited = true;
+  if (!e.target.id) return;
   scheduleIntakeDraft();
   if(e.target.id==='cPhone')scheduleIntakePhoneHint();
 });
-document.addEventListener('change',function(e){if(e.target.closest?.('#newComplaintForm')&&e.target.type!=='file'){saveComplaintDraft();}});
+document.addEventListener('change',function(e){if(e.target.closest?.('#newComplaintForm')&&e.target.id&&e.target.type!=='file'){saveComplaintDraft();}});
 document.addEventListener('submit',function(e){
   if(e.target?.id!=='newComplaintForm')return;
   e.preventDefault();$('[data-action="save-complaint"]')?.click();

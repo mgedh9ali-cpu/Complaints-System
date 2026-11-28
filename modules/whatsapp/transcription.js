@@ -69,8 +69,10 @@ function createLocalTranscriber({
       }
       if (!pcm.length) return { status: 422, error: 'تعذّر قراءة الصوت من التسجيل.' };
 
+      // A distinct output base keeps Whisper's stdout segment callback active
+      // with stdin input. No file format flag is set, so no file is written.
       const output = await run(whisper, [
-        '-m', model, '-f', '-', '-l', 'ar', '-nt', '-ng', '-sns'
+        '-m', model, '-f', '-', '-l', 'ar', '-nt', '-ng', '-sns', '-of', 'whatsapp-transcript'
       ], wavFromPcm(pcm), { timeout: 240_000, maxBuffer: 1024 * 1024, signal });
       const transcript = output.toString('utf8').trim();
       if (!transcript) return { status: 422, error: 'لم يظهر نص قابل للمراجعة في التسجيل.' };

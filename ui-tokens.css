@@ -652,11 +652,18 @@ html .sidebar :is(.nav-link, button, a):focus-visible { outline-color: var(--bra
   #appShell #workspaceShortcuts:not([hidden]) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); }
 }
 
-/* Quick intake: compact, legible, stable field alignment and action hierarchy. */
-.intake-quick.modal {
-  width: min(720px, 100%) !important;
-  max-height: min(92dvh, 900px) !important;
+/* Intake uses a single scrolling body with actions kept in view. */
+html .modal-backdrop:has(.intake-quick) {
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: center;
+}
+html .intake-quick.modal {
+  width: min(940px, 100%) !important;
+  height: calc(100dvh - 32px);
+  max-height: calc(100dvh - 32px) !important;
+  overflow: hidden;
   border-radius: 20px;
+  animation-name: glass-pop;
 }
 .intake-quick .modal-header {
   flex: 0 0 auto;
@@ -674,7 +681,7 @@ html .sidebar :is(.nav-link, button, a):focus-visible { outline-color: var(--bra
   color: var(--ink-2);
   line-height: 1.65;
 }
-.intake-quick .modal-body { min-height: 0; padding: 18px 22px !important; }
+.intake-quick .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 24px !important; }
 .intake-quick #newComplaintForm { display: grid; gap: 12px; min-width: 0; }
 .intake-quick .intake-section-label {
   font-size: 13px;
@@ -792,7 +799,34 @@ html .intake-quick #newComplaintForm .form-grid {
 }
 .intake-quick .intake-additional[open] { padding-block-end: 12px; }
 .intake-quick .intake-additional .form-grid { margin-block: 4px 12px; }
-.intake-quick .modal-footer { padding: 12px 20px !important; }
+.intake-quick .modal-footer { flex: 0 0 auto; padding: 12px 20px !important; }
+.intake-quick :is(.intake-inline-actions, .intake-check) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.intake-quick :is(.intake-ready-titles, .intake-paste) > summary {
+  width: fit-content;
+  cursor: pointer;
+  font-weight: 600;
+}
+.intake-quick .intake-ready-titles[open] .intake-inline-actions { margin-block-start: 8px; }
+.intake-quick .intake-paste { margin-block: 6px 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.intake-quick .intake-paste[open] > summary { margin-block-end: 8px; }
+.intake-quick .intake-paste .btn { margin-block-start: 8px; }
+.intake-quick .intake-whatsapp :is([data-chat-review], [data-summary-review]) { display: grid; gap: 10px; min-width: 0; }
+.intake-quick .intake-whatsapp :is([data-bulk-transcribe], [data-smart-summary], [data-preview-chat], [data-apply-chat]) { justify-self: start; }
+.intake-quick .intake-whatsapp [data-summary-review] {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.intake-quick .intake-whatsapp :is([data-transcripts], [data-summary-evidence], [data-media-chosen]) { overflow-wrap: anywhere; }
+.intake-quick .textarea-field { min-width: 0; width: 100%; min-height: 95px; resize: vertical; line-height: 1.7; }
+.intake-quick :is(#cDetails, [data-summary]) { min-height: 145px; }
+.intake-quick input[type="file"] { width: 100%; min-width: 0; }
+
 .intake-quick .intake-save-actions {
   width: 100%;
   min-width: 0;
@@ -819,8 +853,9 @@ html .intake-quick .intake-save-actions > [data-action="intake-settings"] {
   background: transparent !important;
   border-color: transparent !important;
 }
-@media (max-width: 600px) {
-  .intake-quick.modal { max-height: 94dvh !important; border-radius: 15px; }
+@media (max-width: 620px) {
+  html .modal-backdrop:has(.intake-quick) { padding: 0; }
+  html .intake-quick.modal { height: 100dvh; max-height: 100dvh !important; border-radius: 0; }
   .intake-quick .modal-header { padding: 12px 14px; }
   .intake-quick .modal-body { padding: 14px !important; }
   html .intake-quick #newComplaintForm .form-grid { grid-template-columns: minmax(0,1fr) !important; gap: 10px !important; }

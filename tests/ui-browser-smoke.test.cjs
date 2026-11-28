@@ -586,13 +586,14 @@ test('quick intake exposes basic fields in order, one save, local suggestions an
  const ui=createFakeBrowser();for(let i=0;i<25;i++)await Promise.resolve();
  ui.state.complaints.push({...ui.state.complaints[0],id:'hint-only',name:'<img onerror=x>',entity:'<unsafe>',category:'متكرر'});
  await ui.click('new-complaint');const html=ui.node('#modalRoot').innerHTML;
- const basics=['cSummary','cName','cPhone'].map(id=>html.indexOf('id="'+id+'"'));
+ const basics=['cSummary','cName','cPhone','cSource','cFirstContactDate','cDetails'].map(id=>html.indexOf('id="'+id+'"'));
  assert.ok(basics.every((n,i)=>n>=0&&(i===0||n>basics[i-1])));
  assert.ok(basics.at(-1)<html.indexOf('id="intakeAdditional"'));
- for(const id of ['cEntity','cCategory','cDetails','cProvince','cNature','cPriority','cSource','cFirstContactDate','intakeAttachmentsMount'])
+ for(const id of ['cEntity','cCategory','cProvince','cNature','cPriority','intakeAttachmentsMount'])
   assert.ok(html.indexOf('id="'+id+'"')>html.indexOf('id="intakeAdditional"'),id+' belongs in additional details');
  assert.match(html,/اترك الاسم فارغًا عند عدم معرفته\./);
  assert.match(html,/<details class="intake-additional" id="intakeAdditional">/);
+ assert.match(html,/عناوين جاهزة/);assert.match(html,/تفضيلات الإدخال/);
  assert.match(html,/list="intakeNames"/);assert.match(html,/&lt;img onerror=x&gt;/);assert.doesNotMatch(html,/<img/);
  assert.match(html,/id="cFirstContactDate"[^>]*value="\d{4}-\d{2}-\d{2}"/);
  assert.equal((html.match(/data-action="save-complaint"/g)||[]).length,1);

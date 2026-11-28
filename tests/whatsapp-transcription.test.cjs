@@ -18,6 +18,8 @@ test('supplies a valid 16 kHz WAV over stdin and returns editable Arabic transcr
       }
       assert.equal(args[args.indexOf('-f') + 1], '-');
       assert.equal(args[args.indexOf('-l') + 1], 'ar');
+      assert.equal(args[args.indexOf('-of') + 1], 'whatsapp-transcript');
+      assert.ok(!args.includes('-otxt'));
       assert.equal(bytes.toString('ascii', 0, 4), 'RIFF');
       assert.equal(bytes.readUInt32LE(4), bytes.length - 8);
       assert.equal(bytes.readUInt32LE(24), 16000);
