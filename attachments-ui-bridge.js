@@ -116,6 +116,7 @@
       '<details class="intake-paste"><summary>لصق رسالة من واتساب</summary>' +
       '<label class="form-field">نص الرسالة <textarea class="textarea-field" rows="4" maxlength="10000" data-chat-paste placeholder="ألصق رسالة المواطن كما وصلت"></textarea></label>' +
       '<button type="button" class="btn btn-sm" data-read-paste>جهّز البيانات الأولية</button></details>' +
+      '<label class="form-field">استيراد تسجيلات فقط <input type="file" multiple accept=".opus,.ogg,audio/ogg" data-voice-only></label>' +
       '<div class="form-grid">' +
       '<p class="form-field full small-copy">صدّر المحادثة من واتساب أعمال مع الوسائط. فك ضغط التصدير إن لزم، ثم اختر ملف النص وملفات الوسائط التي تريد مراجعتها.</p>' +
       '<label class="form-field">ملف المحادثة <input type="file" accept=".txt,text/plain" data-chat></label>' +
@@ -134,6 +135,10 @@
       '<button type="button" class="btn btn-sm" data-preview-chat>معاينة مقتطفات المحادثة</button>' +
       '<p class="small-copy" data-summary-mode></p>' +
       '<div data-summary-review hidden><label class="form-field">عنوان السجل <input class="field" maxlength="180" data-summary-title></label>' +
+      '<div class="form-grid"><label class="form-field">الاسم المقترح <input class="field" maxlength="120" data-review-name></label>' +
+      '<label class="form-field">هاتف التواصل <input class="field" dir="ltr" inputmode="tel" maxlength="40" data-review-phone></label>' +
+      '<label class="form-field">رقم المعاملة أو الطلب <input class="field" maxlength="40" data-review-reference></label></div>' +
+      '<section data-important hidden><h3>أهم النقاط</h3><ul></ul></section>' +
       '<label class="form-field">ملخص المحادثة <textarea class="textarea-field" rows="5" maxlength="10000" data-summary></textarea></label>' +
       '<p class="small-copy" data-summary-meta></p><details data-summary-evidence hidden><summary>الرسائل التي استند إليها الملخص</summary><ol></ol></details>' +
       '<label class="form-field" hidden data-transcript-archive-label><span><input type="checkbox" data-transcript-archive> إرفاق النص الكامل للتفريغ</span></label>' +
@@ -141,6 +146,7 @@
     form.prepend(panel);
     const find = selector => $(selector, panel);
     const chatInput = find('[data-chat]');
+    const voiceOnly = find('[data-voice-only]');
     const pasteInput = find('[data-chat-paste]');
     const mediaInput = find('[data-media]');
     const status = find('[data-chat-status]');
@@ -151,15 +157,19 @@
     const mediaChosen = find('[data-media-chosen]');
     const mode = find('[data-transcription-mode]');
     let parsed;
+    let selectedMedia = [];
     let proposal;
     let canTranscribe = false;
+    let canSummarize = false;
+    let automaticTimer;
     let bulkRunning = false;
     const voices = new Map();
     const bulk = find('[data-bulk-transcribe]');
     const smart = find('[data-smart-summary]');
 
-    requestApi('/api/whatsapp/summary').then(response => {
-      smart.hidden = !response.configured;
+    const summaryReady = requestApi('/api/whatsapp/summary').then(response => {
+      canSummarize = response.configured;
+      smart.hidden = !canSummarize;
       find('[data-summary-mode]').textContent = response.configured ?
         'التلخيص بالنموذج المحلي يكتب المشكلة والطلب وآخر متابعة. راجعه مع الرسائل الأصلية.' :
         'لتفعيل كتابة ملخص بالعربية، راجع إعداد Ollama في دليل المستودع.';
@@ -167,7 +177,7 @@
       find('[data-summary-mode]').textContent = 'يمكنك معاينة المقتطفات ومراجعتها.';
     });
 
-    requestApi('/api/whatsapp/transcription').then(response => {
+    const transcriptionReady = requestApi('/api/whatsapp/transcription').then(response => {
       canTranscribe = response.available;
       mode.textContent = canTranscribe ? 'راجع نص التفريغ الآلي قبل اعتماده.' :
         'التفريغ اليدوي متاح. لتفعيل التفريغ الآلي المحلي راجع إعداد Whisper في دليل المستودع.';
@@ -175,6 +185,8 @@
     }).catch(() => {
       mode.textContent = 'يمكن كتابة التفريغ يدويًا أثناء الاستماع.';
     });
+
+    const toolsReady = Promise.all([summaryReady, transcriptionReady]);
 
     function invalidateSummary() {
       summaryJobs.get(smart)?.abort();
@@ -211,6 +223,7 @@
         ' · دون ملف مطابق ' + (voices.size - matched) : 'لا توجد إشارات لتسجيلات صوتية في النص المستورد.';
     }
     function clearPreview() {
+      clearTimeout(automaticTimer);
       parsed = null;
       invalidateSummary();
       review.hidden = true;
@@ -220,6 +233,7 @@
       voices.clear();
       mediaChosen.replaceChildren();
       mediaInput.value = '';
+      selectedMedia = [];
       find('[data-archive]').checked = false;
     }
     function showAudioChoices() {
@@ -229,7 +243,7 @@
       transcripts.replaceChildren();
       voices.clear();
       mediaChosen.replaceChildren();
-      const files = Array.from(mediaInput.files);
+      const files = selectedMedia;
       const attachmentNameKey = name => name.normalize('NFC').toLowerCase();
       const audioFilesByName = new Map();
       for (const [index, file] of files.entries()) {
@@ -323,8 +337,14 @@
 
     panel.addEventListener('change', event => {
       if (event.target.matches('[data-chat], [data-order]')) clearPreview();
-      if (event.target === mediaInput && parsed) showAudioChoices();
-      if (event.target === sender || event.target === mediaInput) invalidateSummary();
+      if (event.target === mediaInput && parsed) {
+        selectedMedia = Array.from(mediaInput.files);
+        showAudioChoices();
+      }
+      if (event.target === sender || event.target === mediaInput) {
+        invalidateSummary();
+        scheduleAutomaticReview();
+      }
     });
     pasteInput.addEventListener('input', () => {
       if (parsed?.pasted) clearPreview();
@@ -333,13 +353,15 @@
       invalidateSummary();
       updateVoiceCounts();
     });
-    bulk.addEventListener('click', async () => {
+    async function transcribeAvailable() {
       if (bulkRunning || transcriptionJobs.size) return;
       const pending = [...voices.values()].filter(voice => voice.file && !voice.input.value.trim());
       if (!pending.length) return;
       bulkRunning = true;
       mediaInput.disabled = true;
       chatInput.disabled = true;
+      voiceOnly.disabled = true;
+      sender.disabled = true;
       find('[data-read-paste]').disabled = true;
       find('[data-read-chat]').disabled = true;
       find('[data-order]').disabled = true;
@@ -354,12 +376,19 @@
         bulkRunning = false;
         mediaInput.disabled = false;
         chatInput.disabled = false;
+        voiceOnly.disabled = false;
+        sender.disabled = false;
         find('[data-read-paste]').disabled = false;
         find('[data-read-chat]').disabled = false;
         find('[data-order]').disabled = false;
         bulk.textContent = 'تفريغ التسجيلات المتاحة';
         updateVoiceCounts();
       }
+    }
+    bulk.addEventListener('click', async () => {
+      clearTimeout(automaticTimer);
+      await transcribeAvailable();
+      if (panel.isConnected && sender.value) await prepareReview(canSummarize);
     });
 
     function showParsedChat(chat) {
@@ -368,14 +397,33 @@
       for (const name of new Set(parsed.messages.map(message => message.sender).filter(Boolean))) {
         sender.add(new Option(name, name));
       }
-      sender.closest('label').hidden = parsed.pasted === true;
-      mediaInput.closest('label').hidden = parsed.pasted === true;
+      const uniqueSender = sender.options.length === 2;
+      if (uniqueSender) sender.selectedIndex = 1;
+      sender.closest('label').hidden = Boolean(parsed.pasted || parsed.standaloneAudio);
+      mediaInput.closest('label').hidden = Boolean(parsed.pasted || parsed.standaloneAudio);
+      find('[data-archive]').closest('label').hidden = Boolean(parsed.standaloneAudio);
       mode.hidden = parsed.pasted === true;
       showAudioChoices();
       status.textContent = parsed.pasted ? '' : 'عدد الرسائل ' + parsed.messages.length +
         ' · وسائط لم تدخل في التصدير ' + parsed.messages.filter(message => message.mediaOmitted).length;
       review.hidden = false;
+      scheduleAutomaticReview();
     }
+
+    voiceOnly.addEventListener('change', () => {
+      if (!voiceOnly.files.length || bulkRunning) return;
+      clearPreview();
+      try {
+        const files = Array.from(voiceOnly.files);
+        const audio = parseStandaloneWhatsAppAudio(files);
+        selectedMedia = files;
+        showParsedChat(audio);
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        voiceOnly.value = '';
+      }
+    });
 
     find('[data-read-paste]').addEventListener('click', () => {
       if (bulkRunning) return;
@@ -383,8 +431,7 @@
       try {
         showParsedChat(parsePastedWhatsAppText(pasteInput.value));
         sender.value = parsed.messages[0].sender;
-        showSummary(summarizeWhatsAppExport(parsed, { citizenSender: sender.value }), {});
-        find('[data-summary-title]').focus();
+        scheduleAutomaticReview();
       } catch (error) {
         status.textContent = error.message;
         pasteInput.focus();
@@ -404,7 +451,7 @@
       try {
         const raw = await file.text();
         if (!form.isConnected || file !== chatInput.files[0] || order !== find('[data-order]').value) return;
-        if (!parsed?.pasted) showParsedChat(parseWhatsAppExport(raw, { dateOrder: order }));
+        if (!parsed) showParsedChat(parseWhatsAppExport(raw, { dateOrder: order }));
       } catch (error) {
         status.textContent = error.message;
       } finally {
@@ -430,6 +477,19 @@
       const title = modelResult?.title || suggestion.summary.split(/\r?\n/, 1)[0].trim();
       find('[data-summary-title]').value = title.length > 180 ? title.slice(0, 179) + '…' : title;
       find('[data-summary]').value = suggestion.details;
+      find('[data-review-name]').value = suggestion.name ||
+        (!parsed.pasted && !parsed.standaloneAudio && !suggestion.phone ? sender.value.slice(0,120) : '');
+      find('[data-review-phone]').value = suggestion.phone || '';
+      find('[data-review-reference]').value = suggestion.reference || '';
+      const important = find('[data-important]');
+      const points = $('ul', important);
+      points.replaceChildren();
+      for (const point of suggestion.points) {
+        const item = document.createElement('li');
+        item.textContent = (point.role === 'citizen' ? 'مقدم الطلب' : 'الطرف الآخر') + ' · ' + point.text;
+        points.append(item);
+      }
+      important.hidden = !points.childElementCount;
       find('[data-transcript-archive-label]').hidden = !Object.values(textByMessage).some(text => text.trim());
       find('[data-transcript-archive]').checked = false;
       const evidencePanel = find('[data-summary-evidence]');
@@ -462,17 +522,37 @@
     find('[data-preview-chat]').addEventListener('click', () => {
       const textByMessage = readSummaryInput();
       if (!textByMessage) return;
+      clearTimeout(automaticTimer);
       invalidateSummary();
       const suggestion = summarizeWhatsAppExport(parsed, { citizenSender: sender.value, transcripts: textByMessage });
       showSummary(suggestion, textByMessage);
     });
 
-    smart.addEventListener('click', async () => {
+    function scheduleAutomaticReview() {
+      clearTimeout(automaticTimer);
+      const chat = parsed;
+      const citizen = sender.value;
+      if (!chat || !citizen) return;
+      automaticTimer = setTimeout(async () => {
+        await toolsReady;
+        if (parsed !== chat || sender.value !== citizen || !panel.isConnected) return;
+        if (canTranscribe) await transcribeAvailable();
+        if (parsed !== chat || sender.value !== citizen || !panel.isConnected) return;
+        await prepareReview(canSummarize);
+      }, 350);
+    }
+
+    async function prepareReview(useModel) {
       const textByMessage = readSummaryInput();
       if (!textByMessage || summaryJobs.has(smart)) return;
       const suggestion = summarizeWhatsAppExport(parsed, { citizenSender: sender.value, transcripts: textByMessage });
+      if (!useModel) {
+        showSummary(suggestion, textByMessage);
+        return;
+      }
       const context = makeWhatsAppSummaryContext(parsed, sender.value, textByMessage);
       if (!context.messages.length) {
+        showSummary(suggestion, textByMessage);
         status.textContent = 'لا يوجد نص من مقدم الطلب لتلخيصه. فرّغ تسجيلاته أولًا أو اكتب ملخصًا يدويًا.';
         return;
       }
@@ -499,12 +579,19 @@
           limited: context.limited
         });
       } catch (error) {
-        if (!controller.signal.aborted) status.textContent = error.message;
+        if (!controller.signal.aborted && panel.isConnected) {
+          showSummary(suggestion, textByMessage);
+          status.textContent = error.message;
+        }
       } finally {
         summaryJobs.delete(smart);
         smart.disabled = false;
         smart.textContent = 'تلخيص بالنموذج المحلي';
       }
+    }
+    smart.addEventListener('click', () => {
+      clearTimeout(automaticTimer);
+      prepareReview(true);
     });
 
     find('[data-apply-chat]').addEventListener('click', () => {
@@ -519,8 +606,8 @@
         return;
       }
       const files = Array.from(mediaChosen.querySelectorAll('input:checked'),
-        input => mediaInput.files[Number(input.dataset.mediaIndex)]);
-      if (find('[data-archive]').checked) {
+        input => selectedMedia[Number(input.dataset.mediaIndex)]).filter(Boolean);
+      if (!parsed.standaloneAudio && find('[data-archive]').checked) {
         const original = parsed.pasted ? new File([pasteInput.value], 'رسالة-واتساب.txt', { type: 'text/plain' }) :
           chatInput.files[0];
         files.push(new File([original], original.name, { type: 'text/plain', lastModified: original.lastModified }));
@@ -545,7 +632,8 @@
         status.textContent = 'يسمح السجل بخمسة مرفقات. أزل تحديد بعض الملفات ثم حاول مجددًا.';
         return;
       }
-      const details = [data.cDetails?.trim(), edited].filter(Boolean);
+      const reference = find('[data-review-reference]').value.trim();
+      const details = [data.cDetails?.trim(), reference && 'رقم المعاملة أو الطلب ' + reference, edited].filter(Boolean);
       const combined = Array.from(new Set(details)).join('\n\n');
       if (combined.length > 10000) {
         status.textContent = 'التفاصيل تتجاوز 10000 حرف. اختصر الملخص قبل نقله.';
@@ -555,8 +643,8 @@
       if (!String(data.cSummary || '').trim()) data.cSummary = title.length > 180 ? title.slice(0, 179) + '…' : title;
       data.cDetails = combined;
       data.cSource = 'whatsapp';
-      if (!parsed.pasted && !data.cName && !proposal.phone) data.cName = sender.value.slice(0, 120);
-      data.cPhone ||= proposal.phone || '';
+      data.cName ||= find('[data-review-name]').value.trim();
+      data.cPhone ||= find('[data-review-phone]').value.trim();
       data.cFirstContactDate = intakeWizard.firstContactEdited ? data.cFirstContactDate : proposal.firstVisibleDate || '';
       intakeWizard.whatsappImported = true;
       intakeWizard.files = allFiles;
@@ -570,13 +658,17 @@
   window.addEventListener('complaints:created', async (event) => {
     const id = event.detail && event.detail.id;
     const files = Array.isArray(event.detail?.files) ? event.detail.files : [];
-    if (!id || !files.length || !window.__uploadAttachments) return;
+    if (!id || !files.length) return;
+    let uploaded = false;
     try {
-      const saved = await window.__uploadAttachments(id, files);
-      if (saved && saved.length) notify('تم رفع ' + saved.length + ' مرفق للشكوى ' + id);
+      const saved = await window.__uploadAttachments?.(id, files);
+      uploaded = saved?.length === files.length;
+      if (uploaded) notify('تم رفع ' + saved.length + ' مرفق للسجل ' + id);
       else notify('تم إنشاء الشكوى لكن لم تكتمل المرفقات. افتح تفاصيلها لإعادة الرفع.', 'error');
     } catch (error) {
-      notify('تعذر رفع مرفقات الشكوى ' + id + ': ' + error.message, 'error');
+      notify('تعذر رفع مرفقات السجل ' + id + ': ' + error.message, 'error');
+    } finally {
+      event.detail.onAttachmentsSettled?.(uploaded);
     }
   });
 

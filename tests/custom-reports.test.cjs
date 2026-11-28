@@ -33,7 +33,7 @@ test('custom export produces native Office and OpenDocument containers',async()=
   const zip=await JSZip.loadAsync(await encodeReport(m,format));assert.ok(zip.file(member),format);
   if(format==='odt'||format==='ods')assert.equal(await zip.file('mimetype').async('string'),FORMATS[format]);
  }
- const ExcelJS=require('exceljs'),workbook=new ExcelJS.Workbook();await workbook.xlsx.load(await encodeReport(m,'xlsx'));assert.equal(workbook.worksheets[0].getCell('B3').value,'=1+1');
+ const ExcelJS=require('exceljs'),workbook=new ExcelJS.Workbook();await workbook.xlsx.load(await encodeReport(m,'xlsx'));assert.equal(workbook.worksheets[0].getCell('B4').value,'=1+1');
 });
 test('custom PDF signature and remaining text/vector formats',async()=>{
  const m=buildModel(service,{columns:'id'});

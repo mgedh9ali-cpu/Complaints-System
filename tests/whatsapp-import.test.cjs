@@ -104,3 +104,36 @@ test('a Syrian Arabic voice transcript participates in the record-type suggestio
   assert.equal(result.suggestedType, 'inquiry');
   assert.deepEqual(result.untranscribedAudio, []);
 });
+
+test('uses citizen voice or text for reviewed contact fields and keeps other speakers distinct', () => {
+  const {parseStandaloneWhatsAppAudio} = require('../lib/whatsapp-import');
+  const audio = parseStandaloneWhatsAppAudio([{name:'voice.opus',size:15}]);
+  const suggestion = summarizeWhatsAppExport(audio, {citizenSender:'مقدم الطلب', transcripts:{
+    1:'إسمي أحمد إبراهيم من الغوطة، رقمي ٠٩١٢٣٤٥٦٧٨، رقم المعاملة ٧٤٢، لهلق ما حدا رد'
+  }});
+  assert.equal(suggestion.name,'أحمد إبراهيم');
+  assert.equal(suggestion.phone,'٠٩١٢٣٤٥٦٧٨');
+  assert.equal(suggestion.reference,'٧٤٢');
+  assert.equal(suggestion.firstVisibleDate,null);
+  assert.equal(suggestion.points[0].role,'citizen');
+  assert.equal(suggestion.points[0].source,'transcript');
+  assert.throws(()=>parseStandaloneWhatsAppAudio([{name:'tone.wav',size:1}]));
+  assert.throws(()=>parseStandaloneWhatsAppAudio([{name:'voice.opus',size:1},{name:'VOICE.opus',size:1}]));
+
+  const conversation = parseWhatsAppExport([
+    '28/11/2026, 10:30 - المواطن: شو وضع المعاملة',
+    '28/11/2026, 10:35 - المكتب: رقمي 0912345678، المعاملة بانتظار المراجعة'
+  ].join('\n'));
+  const report = summarizeWhatsAppExport(conversation,{citizenSender:'المواطن'});
+  assert.equal(report.phone,null);
+  assert.equal(report.points[1].role,'other');
+});
+
+test('recognizes Syrian digit-by-digit phone dictation after an explicit phone label', () => {
+  const {parsePastedWhatsAppText}=require('../lib/whatsapp-import');
+  const chat=parsePastedWhatsAppText('رقمي صفر تسعة واحد تنين تلاتة أربعة وخمسة ستة سبعة تمانية. بدي اتابع');
+  const result=summarizeWhatsAppExport(chat,{citizenSender:chat.messages[0].sender});
+  assert.equal(result.phone,'0912345678');
+  const unrelated=parsePastedWhatsAppText('رقم المعاملة 742، عندي موعد');
+  assert.equal(summarizeWhatsAppExport(unrelated,{citizenSender:unrelated.messages[0].sender}).phone,null);
+});

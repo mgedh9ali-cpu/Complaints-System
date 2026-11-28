@@ -202,9 +202,17 @@ function intakePhoneHint(scanRecords = true) {
   mount.innerHTML=(saved?'<div class="intake-draft" id="draftBanner"><span>توجد مسودة لهذا الرقم.</span><button type="button" class="btn btn-sm" data-action="restore-draft">استعادة المسودة</button><button type="button" class="btn btn-sm" data-action="discard-draft">تجاهل</button></div>':'')+(matches.length?'<details><summary>لهذا الرقم '+matches.length+' سجل سابق — افتحه للمراجعة أو تابع تسجيل سجل جديد</summary>'+matches.slice(0,5).map(c=>'<button type="button" class="btn btn-sm" data-action="detail" data-id="'+esc(c.id)+'"><bdi>'+esc(c.id)+'</bdi> · '+esc(c.summary||'')+'</button>').join('')+'</details>':'');
 }
 function duplicateCheck() { intakeCollectVisible();intakePhoneHint(); }
-function intakeSavedModal(id, elapsed, asDraft = false) {
-  modal(asDraft?'تم حفظ المسودة':'تم فتح السجل','رقم السجل: '+esc(id),'<p class="intake-saved-id"><bdi>'+esc(id)+'</bdi></p><p class="small-copy">'+(asDraft?'يمكن استكمال الموضوع من صفحة السجل.':'يمكن متابعة السجل من صفحته.')+'</p><p class="small-copy">من فتح النموذج إلى الحفظ: '+elapsed+' ثانية.</p>',
-    '<button type="button" class="btn" data-action="intake-view" data-id="'+esc(id)+'">فتح السجل</button><button type="button" class="btn btn-primary" data-action="intake-new">تسجيل سجل آخر</button>');
+function intakeSavedModal(id, elapsed, asDraft = false, filesPending = false) {
+  const close = !asDraft && uiCan('complaints.status') ?
+    '<button type="button" class="btn" data-action="complete-record" data-intake-close="'+esc(id)+'" data-id="'+esc(id)+'"'+
+    (filesPending?' disabled':'')+'>إغلاق السجل</button><button type="button" class="btn" data-action="close-modal">إبقاء السجل مفتوحًا</button>' : '';
+  const content = '<p class="intake-saved-id"><bdi>'+esc(id)+'</bdi></p><p class="small-copy">'+
+    (asDraft?'يمكن استكمال الموضوع من صفحة السجل.':'يمكن متابعة السجل من صفحته.')+
+    '</p><p class="small-copy" id="intakeAttachmentStatus" role="status">'+(filesPending?'جارٍ حفظ المرفقات…':'')+
+    '</p><p class="small-copy">من فتح النموذج إلى الحفظ: '+elapsed+' ثانية.</p>';
+  modal(asDraft?'تم حفظ المسودة':'تم فتح السجل','رقم السجل: '+esc(id),content,
+    '<div class="intake-inline-actions">'+close+'<button type="button" class="btn" data-action="intake-view" data-id="'+esc(id)+
+    '">فتح السجل</button><button type="button" class="btn btn-primary" data-action="intake-new">تسجيل سجل آخر</button></div>');
 }
 
 function readComplaintDraft() {
@@ -376,8 +384,18 @@ async function createComplaint(asDraft = false, addAnother = false) {
     page = 'complaints';
     history.replaceState({ view: 'complaints' }, '', '#complaints');
     render();
-    if(!addAnother)intakeSavedModal(response.complaint.id,Math.max(0,Math.round((Date.now()-(intakeWizard.startedAt||Date.now()))/1000)),asDraft);
-    window.dispatchEvent(new CustomEvent('complaints:created', { detail: { id: response.complaint.id, files } }));
+    if(!addAnother)intakeSavedModal(response.complaint.id,Math.max(0,Math.round((Date.now()-(intakeWizard.startedAt||Date.now()))/1000)),asDraft,files.length > 0);
+    const id = response.complaint.id;
+    window.dispatchEvent(new CustomEvent('complaints:created', { detail: {
+      id, files,
+      onAttachmentsSettled(ok) {
+        const close = $('[data-intake-close]');
+        if (close?.dataset.intakeClose !== id) return;
+        close.disabled = !ok;
+        const status = $('#intakeAttachmentStatus');
+        if (status) status.textContent = ok ? 'تم حفظ المرفقات.' : 'افتح السجل لمراجعة المرفقات قبل الإغلاق.';
+      }
+    } }));
     intakeWizard.files = [];
     if(addAnother){render();newComplaint();}
     toast((asDraft?'تم حفظ المسودة ':'تم فتح السجل ') + response.complaint.id);

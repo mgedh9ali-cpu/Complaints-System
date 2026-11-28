@@ -454,6 +454,13 @@ html .sidebar :is(.nav-link, button, a):focus-visible { outline-color: var(--bra
     padding: 12px 16px;
     border-radius: 18px;
   }
+  #appShell .topbar-identity {
+    display: flex;
+    flex: 1 1 260px;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
   #appShell .topbar-heading {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -504,6 +511,9 @@ html .sidebar :is(.nav-link, button, a):focus-visible { outline-color: var(--bra
     background: currentColor;
   }
   #appShell #menuToggle {
+    position: static;
+    flex: 0 0 auto;
+    align-self: center;
     min-inline-size: 44px;
     min-block-size: 44px;
     padding: 0 12px;
@@ -800,7 +810,7 @@ html .intake-quick #newComplaintForm .form-grid {
 .intake-quick .intake-additional[open] { padding-block-end: 12px; }
 .intake-quick .intake-additional .form-grid { margin-block: 4px 12px; }
 .intake-quick .modal-footer { flex: 0 0 auto; padding: 12px 20px !important; }
-.intake-quick :is(.intake-inline-actions, .intake-check) {
+:is(.intake-inline-actions, .intake-quick .intake-check) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -822,6 +832,10 @@ html .intake-quick #newComplaintForm .form-grid {
   border: 1px solid var(--line);
   border-radius: 12px;
 }
+.intake-quick [data-important] { background: color-mix(in srgb, var(--line) 22%, var(--surface)); padding: 10px 14px; border-radius: 10px; }
+.intake-quick [data-important] h3 { margin: 0; font-size: 14px; }
+.intake-quick [data-important] ul { margin-block: 6px 0; padding-inline-start: 18px; }
+.intake-quick [data-important] li { margin-block: 3px; overflow-wrap: anywhere; }
 .intake-quick .intake-whatsapp :is([data-transcripts], [data-summary-evidence], [data-media-chosen]) { overflow-wrap: anywhere; }
 .intake-quick .textarea-field { min-width: 0; width: 100%; min-height: 95px; resize: vertical; line-height: 1.7; }
 .intake-quick :is(#cDetails, [data-summary]) { min-height: 145px; }

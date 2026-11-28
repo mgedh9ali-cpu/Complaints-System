@@ -105,8 +105,14 @@ function createReportsService({ complaintsService }) {
     };
   }
 
+  function orderedExportRows(filters) {
+    const compareDate = value => Number.isFinite(Date.parse(value)) ? Date.parse(value) : -Infinity;
+    return applyFilters(listComplaints(filters.includeArchived === true), filters).sort((a, b) =>
+      (compareDate(b.created) - compareDate(a.created)) || String(a.id || '').localeCompare(String(b.id || ''), 'ar', { numeric:true }));
+  }
+
   function buildCsv(filters = {}) {
-    const complaints = applyFilters(listComplaints(filters.includeArchived === true), filters);
+    const complaints = orderedExportRows(filters);
     const lines = [CSV_HEADERS.join(',')];
     for (const c of complaints) {
       lines.push(CSV_HEADERS.map((h) => escapeCsv(h==='status'?reportDisplayStatus(c.status):c[h])).join(','));
@@ -120,7 +126,7 @@ function createReportsService({ complaintsService }) {
   }
 
   async function buildXlsx(generatedBy, filters = {}) {
-    const complaints = applyFilters(listComplaints(filters.includeArchived === true), filters);
+    const complaints = orderedExportRows(filters);
     const { buildComplaintsWorkbook } = require('../../lib/excel-export');
     const buffer = await buildComplaintsWorkbook(complaints, {
       title: 'تقرير الشكاوى',
@@ -139,19 +145,21 @@ function createReportsService({ complaintsService }) {
   }
 
   async function buildRegistryPdf(generatedBy, filters = {}) {
-    const complaints = applyFilters(listComplaints(filters.includeArchived === true), filters);
+    const complaints = orderedExportRows(filters);
     const { buildSimplePdf } = require('../../lib/simple-pdf');
-    const lines = ['عدد السجلات: ' + complaints.length, 'أُنشئ بواسطة: ' + (generatedBy || 'system'),
-      'تاريخ التصدير: ' + dayKey(new Date())];
-    for (const c of complaints) {
-      lines.push(' ', 'رقم السجل: ' + c.id,
-        'الموضوع: ' + (c.summary || '—'),
-        'الحالة: ' + (STATUS_LABELS[reportDisplayStatus(c.status)] || c.status || '—'),
-        'الاسم: ' + (c.name || '—'), 'الهاتف: ' + (c.phone || '—'),
-        'المحافظة: ' + (c.province || '—'), 'التصنيف: ' + (c.category || '—'),
-        'تاريخ أول تواصل: ' + (c.firstContactDate || '—'));
-    }
-    return { buffer: await buildSimplePdf({title: 'سجل الشكاوى والاستفسارات', lines}),
+    const columns = [
+      { label:'رقم السجل', width:18 }, { label:'الموضوع', width:42 },
+      { label:'الحالة', width:16 }, { label:'بيانات التواصل', width:25 },
+      { label:'المحافظة والتصنيف', width:24 }, { label:'أول تواصل', width:16 }
+    ];
+    const rows = complaints.map(c => [
+      c.id,c.summary || '—',STATUS_LABELS[reportDisplayStatus(c.status)] || c.status || '—',
+      [c.name,c.phone].filter(Boolean).join('\n') || '—',
+      [c.province,c.category].filter(Boolean).join('\n') || '—',c.firstContactDate || '—'
+    ]);
+    const lines = ['إجمالي السجلات '+complaints.length+' · تاريخ التصدير '+dayKey(new Date()),
+      'أُنشئ بواسطة '+(generatedBy||'system')];
+    return { buffer: await buildSimplePdf({title:'سجل الشكاوى والاستفسارات',lines,tables:[{columns,rows}]}),
       filename: 'complaints-registry-' + dayKey(new Date()) + '.pdf', count: complaints.length };
   }
 
@@ -195,7 +203,7 @@ function createReportsService({ complaintsService }) {
           'الحالة: ' + (STATUS_LABELS[reportDisplayStatus(complaint.status)] || complaint.status || ''),
           'مُصدر بواسطة: ' + (generatedBy || 'system')
         ]
-      : complaintDocument(complaint, generatedBy).lines;
+      : complaintDocument(complaint, generatedBy).paragraphs;
     const { buildSimplePdf } = require('../../lib/simple-pdf');
     const buffer = await buildSimplePdf({
       title: kind === 'receipt' ? 'إيصال استلام · ' + (complaint.id || '') : 'شكوى ' + (complaint.id || ''),

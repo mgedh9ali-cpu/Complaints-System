@@ -178,6 +178,8 @@ case 'report-period':setReportPeriod([14,30,90].includes(Number(el.dataset.days)
 case 'export-csv':if(page==='reports')await withButtonLock(el,()=>exportReport('csv'),'جارٍ إنشاء CSV…');else await withButtonLock(el,()=>exportCsv(),'جارٍ إنشاء CSV…');break;
 case 'export-xlsx':await withButtonLock(el,()=>exportXlsx(),'جارٍ إنشاء Excel…');break;
 case 'print-report':window.print();break;
+case 'export-report-pdf':await withButtonLock(el,()=>exportReport('pdf'),'جارٍ إنشاء PDF…');break;
+case 'export-report-image':await withButtonLock(el,()=>exportReport('png'),'جارٍ إنشاء الصورة…');break;
 case 'sync-import':$('#syncImportFile')?.click();break;
 case 'sync-export':await withButtonLock(el,()=>exportEncryptedSync(),'جارٍ تجهيز ملف المزامنة…');break;
 case 'confirm-sync-password':await withButtonLock(el,confirmSyncPassword,'جارٍ التحقق…');break;
