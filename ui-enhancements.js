@@ -268,6 +268,9 @@
       setNavigationCollapsed(!document.documentElement.classList.contains('navigation-collapsed'));
     });
     backdrop.addEventListener('click', () => closeMenu(true));
+    document.addEventListener('complaints:navigate', () => {
+      if (window.matchMedia('(max-width: 960px)').matches) closeMenu();
+    });
     const accountMenu = $('#accountMenu');
     const desktopAccountHost = $('.top-user');
     const mobileAccountHost = $('.sidebar-bottom');

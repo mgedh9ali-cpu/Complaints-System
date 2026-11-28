@@ -23,7 +23,8 @@ function go(p,replace=false){
  if(!['dashboard','complaints','referrals','replies','notifications','reports','settings','complaint-detail'].includes(p))p='dashboard';
  const unchanged=p===page&&!replace&&location.hash==='#'+p;
  routeScrollPositions.set(page,window.scrollY||0);
- page=p;if($('#navBackdrop'))$('#navBackdrop').hidden=true;$('#sidebar').classList.remove('open');$('#menuToggle').setAttribute('aria-expanded','false');
+ page=p;
+ document.dispatchEvent?.(new CustomEvent('complaints:navigate'));
  if(unchanged)return;
  selectedIds.clear();
  if(!replace)history.pushState({view:p},'',p==='complaint-detail'&&currentId?'#complaint/'+encodeURIComponent(currentId):'#'+p);
