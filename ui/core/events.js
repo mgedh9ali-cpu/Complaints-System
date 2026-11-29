@@ -62,6 +62,7 @@ case 'export-complaint-pdf':await withButtonLock(el,()=>exportComplaintDocument(
 case 'export-complaint-word':await withButtonLock(el,()=>exportComplaintDocument(id,'docx'),'جارٍ إنشاء Word…');break;
 case 'owner-attachment-delete':openOwnerAttachmentDelete(id,el.dataset.file);break;
 case 'confirm-attachment-delete':await withButtonLock(el,()=>confirmAttachmentDelete(el.dataset.file),'جارٍ الحذف…');break;
+case 'confirm-sync-replace':await withButtonLock(el,()=>confirmSyncMerge(true),'جارٍ الاستبدال…');break;
 case 'confirm-sync-merge':await withButtonLock(el,confirmSyncMerge,'جارٍ الدمج…');break;
 case 'attachment-preview':await withButtonLock(el,()=>previewAttachment(el.dataset.file,el.dataset.name,el.dataset.mime),'جارٍ فتح المرفق…');break;
 case 'referral-next':{const v=$('#refComplaint')?.value;closeModal();if(v)newReferral(v);break;}

@@ -132,7 +132,7 @@ function handleSyncImportChange(target){
       const text=await file.text();
       pendingSyncPackage=JSON.parse(text);
       syncImportTarget=target;
-      return await new Promise(resolve=>{syncImportResolve=resolve;modal('عبارة مرور النقل','أدخل عبارة المرور المستخدمة عند التصدير. ستظهر المعاينة قبل الدمج.','<div class="form-field"><label for="syncPassword">عبارة المرور</label><input class="field" id="syncPassword" type="password" autocomplete="off"></div>','<button class="btn" data-action="close-modal">إلغاء</button><button class="btn btn-primary" data-action="confirm-sync-password">تأكيد الاستيراد</button>');});
+      return await new Promise(resolve=>{syncImportResolve=resolve;modal('عبارة مرور النقل','أدخل عبارة المرور المستخدمة عند التصدير. ستظهر المعاينة قبل تطبيق الملف.','<div class="form-field"><label for="syncPassword">عبارة المرور</label><input class="field" id="syncPassword" type="password" autocomplete="off"></div>','<button class="btn" data-action="close-modal">إلغاء</button><button class="btn btn-primary" data-action="confirm-sync-password">تأكيد الاستيراد</button>');});
     }catch(error){toast(error.message||'تعذر قراءة ملف المزامنة.','error');if(target)target.value='';finishSyncImportWait();}
   })();
 }
@@ -146,25 +146,27 @@ async function confirmSyncPassword(){
     if(owner!==authenticatedUser||transfer!==pendingSyncPackage)return false;
     pendingSyncPreview={preview,password,owner,transfer};
     const conflicts=(preview.conflicts||[]).filter(c=>c.kind!=='missing_from_incoming');
-    modal('معاينة المزامنة الآمنة','لن يُحذف أي سجل محلي. عند تعارض نفس الرقم تبقى النسخة المحلية.',
+    modal('معاينة المزامنة الآمنة','راجع عدد السجلات واختر الإجراء المطلوب.',
       '<ul class="update-steps"><li>سجلات جديدة: '+esc(preview.added||0)+'</li><li>سجلات محلية غير موجودة بالملف وتبقى محفوظة: '+esc(preview.removed||0)+'</li><li>تعارضات تبقى فيها البيانات المحلية: '+conflicts.length+'</li></ul>'+
       (conflicts.length?'<p class="small-copy">الأرقام المتعارضة: '+conflicts.slice(0,30).map(c=>esc(c.id)).join('، ')+'</p>':'')+
-      '<p>تُحفظ نسخة أمان كاملة قبل الدمج.</p>',
-      '<button class="btn" data-action="close-modal">إلغاء</button><button class="btn btn-primary" data-action="confirm-sync-merge">تأكيد الدمج</button>');
+      '<p>يتحقق البرنامج من نسخة احتياطية كاملة قبل تطبيق الملف.</p>'+
+      (owner?.role==='admin'?'<div class="form-field"><label for="syncReplaceConfirmation">لاستبدال السجل الحالي اكتب «استبدال»</label><input class="field" id="syncReplaceConfirmation" autocomplete="off"><p>سيصبح عدد السجلات '+esc(preview.incomingCount)+' ويُزال '+esc(preview.removed)+' سجلًا غير موجود في الملف. تُطبّق أيضًا إعدادات الملف.</p></div>':''),
+      '<button class="btn" data-action="close-modal">إلغاء</button><button class="btn btn-primary" data-action="confirm-sync-merge">تأكيد الدمج</button>'+(owner?.role==='admin'?'<button class="btn" data-action="confirm-sync-replace">استبدال السجل</button>':''));
     return;
   }catch(error){toast(error.message,'error');cancelPendingSyncImport();closeModal();}
 }
-async function confirmSyncMerge(){
+async function confirmSyncMerge(replace=false){
   const pending=pendingSyncPreview;
   if(!pending||!pendingSyncPackage||pending.owner!==authenticatedUser||pending.transfer!==pendingSyncPackage)return toast('أعد معاينة ملف المزامنة.','warn');
+  if(replace&&(pending.owner?.role!=='admin'||$('#syncReplaceConfirmation')?.value.trim()!=='استبدال'))return toast('اكتب «استبدال» لتأكيد استبدال السجل.','warn');
   try{
     await flushUiBeforeAction();
-    const result=await api('/api/sync/import',{method:'POST',body:JSON.stringify({package:pending.transfer,password:pending.password,expectedRevision:pending.preview.revision,merge:true})});
+    const result=await api('/api/sync/import',{method:'POST',body:JSON.stringify({package:pending.transfer,password:pending.password,expectedRevision:pending.preview.revision,merge:!replace,forceReplace:replace})});
     if(pending.owner!==authenticatedUser||pending.transfer!==pendingSyncPackage)return false;
     if(syncImportTarget)syncImportTarget.value='';
     const input=$('#syncImportFile');if(input)input.value='';
     pendingSyncPackage=null;pendingSyncPreview=null;syncImportTarget=null;closeModal();
-    await reloadStoredState();toast('تم دمج ملف المزامنة. التعارضات المحفوظة محليًا: '+(result.preservedConflicts||0));
+    await reloadStoredState();toast(replace?'تم استبدال السجل. عدد السجلات: '+result.complaintCount:'تم دمج ملف المزامنة. التعارضات المحفوظة محليًا: '+(result.preservedConflicts||0));
   }catch(error){toast(error.message,'error');cancelPendingSyncImport();closeModal();}
   finally{finishSyncImportWait();}
 }
