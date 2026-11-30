@@ -27,7 +27,7 @@ function renderReport(complaints) {
 
 test('operational reports render an empty state without fabricated data', () => {
   const html = renderReport([]);
-  assert.match(html, /لم تُسجل شكاوى خلال آخر 14 يومًا/);
+  assert.match(html, /لا توجد سجلات خلال آخر 14 يومًا/);
   assert.match(html, /لا توجد تصنيفات مسجلة/);
   assert.match(html, /لا توجد محافظات مسجلة/);
   assert.doesNotMatch(html, /class="daily-chart"/);
