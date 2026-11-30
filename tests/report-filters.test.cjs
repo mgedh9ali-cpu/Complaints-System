@@ -71,7 +71,7 @@ test('export uses applied filters even while form controls have unsaved edits',a
 test('report charts escape untrusted labels and empty filters do not invent records',()=>{
  const context=setup([{id:'synthetic',created:'2026-11-05',category:'<img src=x onerror=alert(1)>',province:'دمشق',status:'new',priority:'urgent',owner:'test'}]);
  let html=vm.runInContext('reportsPage()',context);assert.doesNotMatch(html,/<img src=x/);assert.match(html,/&lt;img/);assert.match(html,/report-donut/);assert.match(html,/report-line-svg/);
- context.db.complaints=[];html=vm.runInContext('reportsPage()',context);assert.match(html,/لا توجد شكاوى تطابق التصفية/);assert.doesNotMatch(html,/<svg/);
+ context.db.complaints=[];html=vm.runInContext('reportsPage()',context);assert.match(html,/لا توجد سجلات تطابق التصفية/);assert.doesNotMatch(html,/<svg/);
 });
 test('HTTP export route forwards category and priority filters to the existing export service',async t=>{
  const express=require('express'),{createReportsRouter}=require('../modules/reports/routes');const app=express();let seen;
