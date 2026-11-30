@@ -17,6 +17,10 @@ const STATUS_LABELS = Object.freeze({
   cancelled: 'ملغاة'
 });
 
+function recordTypeOf(record){
+  if(['complaint','inquiry','contact'].includes(record?.recordType))return record.recordType;
+  return [record?.category,record?.nature].some(value=>String(value||'').replace(/[\u064B-\u065F\u0640]/g,'').replace(/[أإآ]/g,'ا').includes('استفسار'))?'inquiry':'complaint';
+}
 function reportDisplayStatus(status){return ['awaiting_reply','awaiting_approval'].includes(status)?'in_progress':status;}
 
 function escapeCsv(value) {
@@ -40,6 +44,7 @@ function createReportsService({ complaintsService }) {
 
   function applyFilters(complaints, filters = {}) {
     let rows = complaints.slice();
+    if (filters.recordType) rows = rows.filter(c => c && recordTypeOf(c) === filters.recordType);
     if (Array.isArray(filters.ids)) { const selected = new Set(filters.ids); rows = rows.filter(c => selected.has(c.id)); }
     if (filters.status) {
       const allowed = String(filters.status)
@@ -248,4 +253,4 @@ function createReportsService({ complaintsService }) {
   };
 }
 
-module.exports = { createReportsService, STATUS_LABELS };
+module.exports = { createReportsService, STATUS_LABELS, recordTypeOf };

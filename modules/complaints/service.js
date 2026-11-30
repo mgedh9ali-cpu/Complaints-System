@@ -22,7 +22,7 @@ const STATUS_LABELS = Object.freeze({
   closed: 'مغلقة', cancelled: 'ملغاة'
 });
 const REASON_REQUIRED = Object.freeze(new Set(['closed', 'cancelled']));
-const EDITABLE_FIELDS = ['name','phone','province','entity','category','nature','priority','owner','summary','details','confidentiality','source','firstContactDate'];
+const EDITABLE_FIELDS = ['recordType','name','phone','province','entity','category','nature','priority','owner','summary','details','confidentiality','source','firstContactDate'];
 
 function emptyState() {
   return { complaints: [], notifications: [], templates: structuredClone(DEFAULT_TEMPLATES), settings: structuredClone(DEFAULT_SETTINGS) };

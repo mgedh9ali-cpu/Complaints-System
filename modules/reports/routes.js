@@ -5,6 +5,7 @@ const express = require('express');
 function readFilters(query) {
   const q = query || {};
   return {
+    recordType: typeof q.recordType === 'string' ? q.recordType : undefined,
     status: typeof q.status === 'string' ? q.status : undefined,
     province: typeof q.province === 'string' ? q.province : undefined,
     category: typeof q.category === 'string' ? q.category : undefined,

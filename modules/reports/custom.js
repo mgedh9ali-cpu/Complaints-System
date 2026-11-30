@@ -1,6 +1,7 @@
 'use strict';
 const {dayKey}=require('../../lib/work-time');
 const crypto=require('node:crypto');
+const {recordTypeOf}=require('./service');
 const presentation=require('./presentation');
 const TYPES={complaint:'شكوى',inquiry:'استفسار',contact:'تواصل'};
 const STATUS={draft:'غير مكتملة',new:'جديدة',in_progress:'قيد المعالجة',awaiting_reply:'قيد المعالجة',awaiting_approval:'قيد المعالجة',closed:'مغلقة',cancelled:'ملغاة'};
@@ -18,7 +19,7 @@ function buildModel(service,query={}){
  for(const k of ['from','to'])if(filters[k]&&(!/^\d{4}-\d{2}-\d{2}$/.test(filters[k])||!Number.isFinite(Date.parse(filters[k]))||new Date(filters[k]).toISOString().slice(0,10)!==filters[k]))throw Object.assign(new Error('تاريخ غير صالح'),{status:400});
  if(filters.from&&filters.to&&filters.from>filters.to)throw Object.assign(new Error('الفترة غير صالحة'),{status:400});
  const type=get('recordType'),entity=get('entity');
- let rows=service.applyFilters(service.listComplaints(),filters).filter(c=>c&&(!type||(c.recordType||'complaint')===type)&&(!entity||c.entity===entity));
+ let rows=service.applyFilters(service.listComplaints(),filters).filter(c=>c&&(!type||recordTypeOf(c)===type)&&(!entity||c.entity===entity));
  if(rows.length>5000)throw Object.assign(new Error('حدد فترة أصغر: الحد 5000 سجل لكل تقرير'),{status:400});
  const requested=get('columns',500).split(',').filter(k=>own(FIELDS,k));
  const columns=[...new Set(requested.length?requested:DEFAULT)];
@@ -30,7 +31,7 @@ function buildModel(service,query={}){
   if(['created','due','firstContactDate'].includes(k)&&typeof raw==='string'&&raw.includes('T')&&Number.isFinite(Date.parse(raw))){
    return dayKey(raw)+' '+arabicTime.format(new Date(raw));
   }
-  return label(k,k==='recordType'?(c.recordType||'complaint'):raw);
+  return label(k,k==='recordType'?recordTypeOf(c):raw);
  };
  rows=rows.slice().sort((a,b)=>{
   const left=value(a,sort),right=value(b,sort);

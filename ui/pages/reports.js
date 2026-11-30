@@ -1,15 +1,21 @@
 /* Local reporting: all charts and downloads share the same applied filters. */
-let reportFilters={from:'',to:'',province:'',category:'',status:'',priority:''};
+let reportFilters={from:'',to:'',province:'',category:'',status:'',priority:'',recordType:''};
 const REPORT_STATUS_LABELS={draft:'غير مكتملة',new:'جديدة',in_progress:'قيد المعالجة',closed:'مغلقة',cancelled:'ملغاة'};
 function reportDisplayStatus(status){return ['awaiting_reply','awaiting_approval'].includes(status)?'in_progress':status;}
 const REPORT_PRIORITY_LABELS={normal:'عادية',high:'عالية',urgent:'عاجلة'};
+function reportRecordType(c){
+ if(typeof recordTypeOf==='function')return recordTypeOf(c);
+ if(['complaint','inquiry','contact'].includes(c.recordType))return c.recordType;
+ return [c.category,c.nature].some(value=>String(value||'').includes('استفسار'))?'inquiry':'complaint';
+}
 function reportDayValid(day){return /^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day+'T00:00:00Z'))&&new Date(day+'T00:00:00Z').toISOString().slice(0,10)===day;}
 function reportCreatedDay(c){return c.created?workDayKey(c.created):'';}
 function reportDateLabel(day){return day?day.split('-').reverse().join('/'):'—';}
-function reportFilterParams(filters=reportFilters){const params=new URLSearchParams();for(const key of ['from','to','province','category','status','priority'])if(filters[key])params.set(key,filters[key]);return params;}
+function reportFilterParams(filters=reportFilters){const params=new URLSearchParams();for(const key of ['from','to','province','category','status','priority','recordType'])if(filters[key])params.set(key,filters[key]);return params;}
 function filteredReportRecords(complaints,filters=reportFilters){
  return (Array.isArray(complaints)?complaints:[]).filter(c=>{
   if(!c||c.archivedAt)return false;
+  if(filters.recordType&&reportRecordType(c)!==filters.recordType)return false;
   for(const key of ['province','category','status','priority'])if(filters[key]&&(key==='status'?reportDisplayStatus(c.status)!==reportDisplayStatus(filters.status):c[key]!==filters[key]))return false;
   if(filters.from||filters.to){const day=reportCreatedDay(c);if(!day||(filters.from&&day<filters.from)||(filters.to&&day>filters.to))return false;}
   return true;
@@ -17,7 +23,7 @@ function filteredReportRecords(complaints,filters=reportFilters){
 }
 function buildReportModel(complaints,filters={},settings={},now=Date.now()){
  const records=filteredReportRecords(complaints,filters);
- const group=key=>{const counts=new Map();for(const c of records){const label=String((key==='status'?reportDisplayStatus(c.status):c[key])||'غير محدد');counts.set(label,(counts.get(label)||0)+1);}return [...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'ar'));};
+ const group=key=>{const counts=new Map();for(const c of records){const label=String((key==='status'?reportDisplayStatus(c.status):key==='recordType'?reportRecordType(c):c[key])||'غير محدد');counts.set(label,(counts.get(label)||0)+1);}return [...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'ar'));};
  const validDays=records.map(c=>reportCreatedDay(c)).filter(Boolean).sort();
  const today=workDayKey(now);
  const end=filters.to||[today,validDays.at(-1),filters.from].filter(Boolean).sort().at(-1);
@@ -51,7 +57,7 @@ function applyReportFilters(){
  reportFilters=next;render();
 }
 function setReportPeriod(days){
- if(!days){reportFilters={from:'',to:'',province:'',category:'',status:'',priority:''};}
+ if(!days){reportFilters={from:'',to:'',province:'',category:'',status:'',priority:'',recordType:''};}
  else{const to=workDayKey(Date.now());const from=new Date(Date.parse(to+'T12:00:00Z')-(days-1)*86400000).toISOString().slice(0,10);reportFilters={...reportFilters,from,to};}
  render();
 }
@@ -91,10 +97,10 @@ function reportsPage(){
  const chartSubtitle=(model.span===1?'حسب اليوم':'تجميع كل '+model.span+' يومًا')+' · '+reportDateLabel(model.start)+' — '+reportDateLabel(model.end);
  const dailyBars=model.bins.map((b,i)=>{
   const label=reportDateLabel(b.first),count=b.count;
-  return '<div class="daily-bar-item" role="listitem" aria-label="'+label+'، '+count+' شكوى" title="'+label+(b.last!==b.first?' — '+reportDateLabel(b.last):'')+' · '+count+' شكوى"><span class="daily-count">'+count+'</span><div class="daily-track"><span class="daily-fill" style="height:'+Math.round(count/peak*100)+'%"></span></div><span class="daily-label">'+(i===0||i===Math.floor(model.bins.length/2)||i===model.bins.length-1?label:'')+'</span></div>';
+  return '<div class="daily-bar-item" role="listitem" aria-label="'+label+'، '+count+' سجل" title="'+label+(b.last!==b.first?' — '+reportDateLabel(b.last):'')+' · '+count+' سجل"><span class="daily-count">'+count+'</span><div class="daily-track"><span class="daily-fill" style="height:'+Math.round(count/peak*100)+'%"></span></div><span class="daily-label">'+(i===0||i===Math.floor(model.bins.length/2)||i===model.bins.length-1?label:'')+'</span></div>';
  }).join('');
- const recentEmpty=model.days===14?'لم تُسجل شكاوى خلال آخر 14 يومًا.':'لا توجد سجلات مؤرخة ضمن الفترة المحددة.';
- const bars=model.bins.some(b=>b.count)?'<div class="daily-chart" style="--report-bins:'+model.bins.length+'" role="list" aria-label="عدد الشكاوى في كل فترة">'+dailyBars+'</div>':'<div class="empty-state calm-empty">'+recentEmpty+'</div>';
+ const recentEmpty=model.days===14?'لا توجد سجلات خلال آخر 14 يومًا.':'لا توجد سجلات مؤرخة ضمن الفترة المحددة.';
+ const bars=model.bins.some(b=>b.count)?'<div class="daily-chart" style="--report-bins:'+model.bins.length+'" role="list" aria-label="عدد السجلات في كل فترة">'+dailyBars+'</div>':'<div class="empty-state calm-empty">'+recentEmpty+'</div>';
  let running=0;const cumulative=model.bins.map(b=>running+=b.count),top=Math.max(1,running);
  const points=cumulative.map((n,i)=>[Math.round(32+(cumulative.length===1?0:i/(cumulative.length-1))*656),Math.round(180-n/top*140)]);
  if(points.length===1)points.push([688,points[0][1]]);
@@ -107,13 +113,13 @@ function reportsPage(){
   (typeof uiCan!=='function'||uiCan('export.csv')?btn('تصدير CSV','export-csv'):'')+
   (typeof uiCan!=='function'||uiCan('export.xlsx')?btn('تصدير Excel','export-xlsx')+
     btn('تصدير PDF','export-report-pdf')+btn('صورة الملخص','export-report-image'):'');
- const scope=[filters.from?'من '+reportDateLabel(filters.from):'',filters.to?'حتى '+reportDateLabel(filters.to):'',...['province','category','status','priority'].map(key=>filters[key]?(REPORT_STATUS_LABELS[filters[key]]||REPORT_PRIORITY_LABELS[filters[key]]||filters[key]):'')].filter(Boolean).join(' · ')||'كل التواريخ والمحافظات والتصنيفات والحالات';
- return '<div class="reports-workspace">'+heading('التقارير التشغيلية','رسوم وإحصاءات من السجلات المحفوظة محليًا؛ التصفية حسب تاريخ تسجيل الشكوى.',actions)+customReportPanel()+
- '<section class="panel report-filters" aria-label="تصفية التقارير"><div class="panel-body"><form id="reportFiltersForm"><div class="report-filter-grid"><div class="form-field"><label for="reportFrom">من تاريخ</label><input id="reportFrom" type="date" value="'+safe(filters.from)+'"></div><div class="form-field"><label for="reportTo">إلى تاريخ</label><input id="reportTo" type="date" value="'+safe(filters.to)+'"></div>'+choice('province','المحافظة')+choice('category','التصنيف')+choice('status','الحالة',REPORT_STATUS_LABELS)+choice('priority','الأولوية',REPORT_PRIORITY_LABELS)+'</div><p id="reportFilterError" class="login-error" role="alert" tabindex="-1" hidden></p><div class="report-filter-actions"><button type="submit" class="btn btn-primary">تطبيق التصفية</button><button type="button" class="btn" data-action="report-period" data-days="0">إعادة الضبط / كل الفترات</button><span>فترات سريعة:</span>'+[14,30,90].map(n=>'<button type="button" class="filter-chip" data-action="report-period" data-days="'+n+'">آخر '+n+' يومًا</button>').join('')+'</div></form></div></section>'+
+ const scope=[filters.from?'من '+reportDateLabel(filters.from):'',filters.to?'حتى '+reportDateLabel(filters.to):'',...['province','category','status','priority','recordType'].map(key=>filters[key]?(REPORT_STATUS_LABELS[filters[key]]||REPORT_PRIORITY_LABELS[filters[key]]||CUSTOM_REPORT_TYPES[filters[key]]||filters[key]):'')].filter(Boolean).join(' · ')||'كل التواريخ والمحافظات والتصنيفات والحالات';
+ return '<div class="reports-workspace">'+heading('التقارير التشغيلية','رسوم وإحصاءات من السجلات المحفوظة محليًا؛ التصفية حسب تاريخ تسجيل السجل.',actions)+customReportPanel()+
+ '<section class="panel report-filters" aria-label="تصفية التقارير"><div class="panel-body"><form id="reportFiltersForm"><div class="report-filter-grid"><div class="form-field"><label for="reportFrom">من تاريخ</label><input id="reportFrom" type="date" value="'+safe(filters.from)+'"></div><div class="form-field"><label for="reportTo">إلى تاريخ</label><input id="reportTo" type="date" value="'+safe(filters.to)+'"></div>'+choice('recordType','نوع السجل',CUSTOM_REPORT_TYPES)+choice('province','المحافظة')+choice('category','التصنيف')+choice('status','الحالة',REPORT_STATUS_LABELS)+choice('priority','الأولوية',REPORT_PRIORITY_LABELS)+'</div><p id="reportFilterError" class="login-error" role="alert" tabindex="-1" hidden></p><div class="report-filter-actions"><button type="submit" class="btn btn-primary">تطبيق التصفية</button><button type="button" class="btn" data-action="report-period" data-days="0">إعادة الضبط / كل الفترات</button><span>فترات سريعة:</span>'+[14,30,90].map(n=>'<button type="button" class="filter-chip" data-action="report-period" data-days="'+n+'">آخر '+n+' يومًا</button>').join('')+'</div></form></div></section>'+
  '<p class="report-scope" role="status">التصفية المطبقة: '+safe(scope)+' · '+total+' من '+all.length+' سجل · تحديث '+safe(new Intl.DateTimeFormat('ar-SY-u-nu-latn',{timeZone:'Asia/Damascus',dateStyle:'short',timeStyle:'short'}).format(new Date()))+'</p>'+
- (!total?'<div class="empty-state">لا توجد شكاوى تطابق التصفية؛ غيّر الفترة أو أعد ضبط المرشحات.</div>':'')+
+ (!total?'<div class="empty-state">لا توجد سجلات تطابق التصفية؛ غيّر الفترة أو أعد ضبط المرشحات.</div>':'')+
  '<div class="mini-card-grid report-summary">'+[['إجمالي السجلات',total],['سجلات مغلقة',model.closed],['سجلات مفتوحة',records.filter(c=>!['draft','closed','cancelled'].includes(c.status)).length],['سجلات متجاوزة للمهلة',model.late]].map(([label,count])=>'<div class="mini-card"><small>'+label+'</small><strong>'+count+'</strong></div>').join('')+'</div>'+
- '<div class="report-chart-grid">'+panel('الشكاوى المسجلة خلال الفترة',chartSubtitle,bars,'report-trend')+panel('الاتجاه التراكمي للتسجيل',chartSubtitle,trend)+panel('توزيع الحالات','الأعداد والنسب من نتائج التصفية المطبقة',donut)+panel('توزيع الأولويات','مقارنة أعداد الشكاوى حسب درجة الأولوية',horizontal(model.group('priority').map(([p,n])=>[REPORT_PRIORITY_LABELS[p]||p,n]),'لا توجد أولويات مسجلة.'))+panel('حسب التصنيف','الأكثر تسجيلًا أولًا',horizontal(model.group('category'),'لا توجد تصنيفات مسجلة.'))+panel('حسب المحافظة','التوزيع الجغرافي لنتائج التصفية',horizontal(model.group('province'),'لا توجد محافظات مسجلة.'))+panel('عمر السجلات','العمر منذ التسجيل، وليس مدة الإغلاق',horizontal(['أقل من 7 أيام','من 7 إلى 30 يومًا','أكثر من 30 يومًا','تاريخ غير معروف'].map((label,i)=>[label,model.ageCounts[i]]).filter(([,n])=>n>0),'لا توجد سجلات لعرض أعمارها.'))+
+ '<div class="report-chart-grid">'+panel('السجلات المسجلة خلال الفترة',chartSubtitle,bars,'report-trend')+panel('الاتجاه التراكمي للتسجيل',chartSubtitle,trend)+panel('توزيع الحالات','الأعداد والنسب من نتائج التصفية المطبقة',donut)+panel('توزيع الأولويات','مقارنة أعداد السجلات حسب درجة الأولوية',horizontal(model.group('priority').map(([p,n])=>[REPORT_PRIORITY_LABELS[p]||p,n]),'لا توجد أولويات مسجلة.'))+panel('حسب نوع السجل','الشكاوى والاستفسارات والتواصل',horizontal(model.group('recordType').map(([type,count])=>[CUSTOM_REPORT_TYPES[type],count]),'لا توجد سجلات.'))+panel('حسب التصنيف','الأكثر تسجيلًا أولًا',horizontal(model.group('category'),'لا توجد تصنيفات مسجلة.'))+panel('حسب المحافظة','التوزيع الجغرافي لنتائج التصفية',horizontal(model.group('province'),'لا توجد محافظات مسجلة.'))+panel('عمر السجلات','العمر منذ التسجيل، وليس مدة الإغلاق',horizontal(['أقل من 7 أيام','من 7 إلى 30 يومًا','أكثر من 30 يومًا','تاريخ غير معروف'].map((label,i)=>[label,model.ageCounts[i]]).filter(([,n])=>n>0),'لا توجد سجلات لعرض أعمارها.'))+
  panel('امتثال المهلة الإجمالي','يُحسب فقط عند اعتماد سياسة المهلة', '<div class="report-compliance"><div class="compliance-ring" style="--value:'+(model.compliance??0)+'" role="img" aria-label="امتثال المهلة '+(model.compliance===null?'غير متاح':model.compliance+' بالمئة')+'"><strong>'+(model.compliance===null?'—':model.compliance+'%')+'</strong></div><p>'+(model.compliance===null?'لا توجد مهل معتمدة قابلة للحساب.':model.compliant+' من '+model.eligible+' سجلًا ضمن المهلة. تعتمد السجلات المغلقة تاريخ الإغلاق، والمفتوحة الوقت الحالي.')+'</p></div>')+'</div></div>';
 }
 
