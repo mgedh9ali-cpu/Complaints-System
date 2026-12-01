@@ -1,6 +1,6 @@
 # Dependency API compatibility
 
-`minimatch-compat` and `glob-compat` contain only CommonJS/callback adapters for older transitive consumers in Electron Builder and ExcelJS. Matching and filesystem traversal are performed by the unmodified official packages `minimatch@11.0.2` and `glob@14.0.3`, installed through explicit npm aliases with lockfile integrity checks.
+`minimatch-compat` and `glob-compat` contain only CommonJS/callback adapters for older transitive consumers in Electron Builder and ExcelJS. Matching and filesystem traversal are performed by the unmodified official packages `minimatch@11.0.2` and `glob@14.0.7`, installed through explicit npm aliases with lockfile integrity checks.
 
 The package names are deliberately distinct from the upstream projects. npm overrides point legacy imports to these adapters; the actual upstream packages remain visible to `npm audit`. No advisory is ignored, no severity is filtered and no matching algorithm is copied or patched. Glob 7's internal RegExp representation is not emulated: filesystem traversal uses modern glob directly.
 
