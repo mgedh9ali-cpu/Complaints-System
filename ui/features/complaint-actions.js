@@ -1,34 +1,28 @@
-async function changeStatus(id){
+async function changeStatus(id,addAnother=false){
   const c=db.complaints.find(x=>x.id===id);
   const next=$('#detailStatus')?.value;
   const completeProcessing=$('#detailStatus')?.dataset.completeProcessing==='true';
   const reason=$('#statusReason')?.value.trim()||'';
   if(!c||!next)return toast('اختر حالة جديدة أولًا.','warn');
-  const allowed={
-    draft:['new','cancelled'],
-    new:['in_progress','cancelled','draft'],
-    in_progress:['closed','cancelled'],
-    awaiting_reply:['in_progress','closed','cancelled'],
-    awaiting_approval:['in_progress','closed','cancelled'],
-    closed:uiCan('complaints.reopen')?['in_progress']:[],cancelled:uiCan('complaints.reopen')?['in_progress']:[]
-  };
-  if(!(allowed[c.status]||[]).includes(next)&&!(completeProcessing&&next==='closed'&&c.status==='new'))return toast('انتقال الحالة غير مسموح.','error');
-  if((['closed','cancelled'].includes(next)||['closed','cancelled'].includes(c.status))&&reason.length<3)
-    return toast('يلزم توثيق سبب واضح للإغلاق أو الإلغاء.','error');
+  if(!recordStatusOptions(c).includes(next)&&!(completeProcessing&&next==='closed'&&canCompleteRecord(c))){
+    toast('انتقال الحالة غير مسموح.','error');
+    return false;
+  }
+  if((['closed','cancelled','suspended'].includes(next)||['closed','cancelled'].includes(c.status))&&reason.length<3){
+    toast('اكتب سببًا واضحًا من ثلاثة أحرف على الأقل.','warn');
+    $('#statusReason')?.focus();
+    return false;
+  }
   if(!uiCan('complaints.status'))
     return toast('ليس لديك صلاحية تغيير الحالة.','error');
   if(next==='cancelled'&&((c.referrals||[]).length||['approved','sent'].includes(c.reply?.status))){await submitApproval('complaint_cancel',id,id,reason);return;}
 
-  // Explicit confirmation for irreversible / high-impact transitions
-  if(['closed','cancelled'].includes(next)){
-    const isCancel=next==='cancelled';
+  if(next==='cancelled'){
     const ok=await confirmDialog({
-      title:isCancel?'تأكيد إلغاء السجل':'تأكيد إغلاق السجل',
-      message:isCancel
-        ?('سيتم تعليم السجل «'+esc(c.id)+'» كملغى. هذا يوقف المعالجة النشطة.')
-        :('سيتم إغلاق السجل «'+esc(c.id)+'». يمكن إعادة الفتح لاحقًا إن وُجدت صلاحية.'),
-      detail:reason?('السبب المسجّل: '+reason):'تأكد من اكتمال السبب في الحقل أعلاه.',
-      confirmLabel:isCancel?'تأكيد الإلغاء':'تأكيد الإغلاق',
+      title:'تأكيد إلغاء السجل',
+      message:'سيُعلّم السجل «'+c.id+'» كملغى ويُستبعد من المعالجة النشطة.',
+      detail:reason,
+      confirmLabel:'تأكيد الإلغاء',
       danger:true
     });
     if(!ok) return false;
@@ -43,34 +37,30 @@ async function changeStatus(id){
     if(!ok) return false;
   }
 
-  const button=$('[data-action="change-status"]');
-  if(button)button.disabled=true;
+  if($('#modalRoot')?.dataset.statusSaving==='true')return false;
+  const root=$('#modalRoot');
+  if(root)root.dataset.statusSaving='true';
   try{
-    const pending=Boolean(persistTimer);
-    if(persistTimer){clearTimeout(persistTimer);persistTimer=null;}
-    await persistQueue;
-    if(pending){
-      const saved=await api('/api/state',{
-        method:'PUT',headers:{'X-State-Revision':String(stateRevision)},
-        body:JSON.stringify(db)
-      });
-      stateRevision=saved.revision;
-    }
+    await flushUiBeforeAction();
     const transition=await api('/api/complaints/'+encodeURIComponent(id)+'/status',{
       method:'PATCH',body:JSON.stringify({status:next,reason,completeProcessing,closureException:Boolean($('#closureException')?.checked)})
     });
-    const authoritative=await api('/api/state');
-    db=authoritative.state||cleanState();
-    stateRevision=Number(authoritative.revision)||0;
-    stateConflict=false;stateLoaded=true;
-    detailModal(id);
-    toast(next==='closed'?'تم إتمام المعالجة وإغلاق السجل.':'تم تحديث الحالة في قاعدة البيانات.');
+    await loadDb();
+    if(next==='closed'&&addAnother&&uiCan('complaints.create')){
+      closeModal();
+      if(page==='complaints')render();else go('complaints');
+      newComplaint();
+    }else{
+      detailModal(id);
+    }
+    toast(({closed:'تم إغلاق السجل.',suspended:'تم تعليق السجل.'})[next]||
+      (c.status==='suspended'?'تم استئناف المعالجة.':'تم تحديث الحالة في قاعدة البيانات.'));
     if(transition.undoToken)showStatusUndo(id,transition.undoToken,transition.undoExpiresAt);
+    return true;
   }catch(error){
     toast('تعذر تغيير الحالة: '+error.message,'error');
-    if(error.status===409||error.status===428)stateConflict=true;
     return false;
-  }finally{if(button&&document.contains(button))button.disabled=false;}
+  }finally{if(root)delete root.dataset.statusSaving;}
 }
 async function saveDetailChange(id,change,success){
  const complaint=db.complaints.find(x=>x?.id===id);

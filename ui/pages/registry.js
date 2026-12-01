@@ -147,7 +147,7 @@ function filters(){
   '</div>'+
   '<details class="registry-advanced" id="registryAdvanced" '+(registryAdvancedOpen?'open':'')+'><summary>مرشحات إضافية <span class="small-copy">الحالة والتصنيف والمبلغ والتاريخ</span></summary><div class="registry-advanced-fields">'+
   '<div class="filter-group" role="group" aria-label="تصفية الحالة والأولوية">'+
-  '<select class="select-field" id="statusFilter" aria-label="تصفية حسب الحالة"><option value="all">كل الحالات</option>'+['draft','new','in_progress','closed','cancelled'].map(s=>'<option value="'+s+'" '+(statusFilter===s?'selected':'')+'>'+statusLabel(s)+'</option>').join('')+'</select>'+
+  '<select class="select-field" id="statusFilter" aria-label="تصفية حسب الحالة"><option value="all">كل الحالات</option>'+['draft','new','in_progress','suspended','closed','cancelled'].map(s=>'<option value="'+s+'" '+(statusFilter===s?'selected':'')+'>'+statusLabel(s)+'</option>').join('')+'</select>'+
   '<select class="select-field" id="priorityFilter" aria-label="تصفية حسب الأولوية"><option value="all">كل الأولويات</option>'+['urgent','high','normal','low'].map(p=>'<option value="'+p+'" '+(priorityFilter===p?'selected':'')+'>'+priorityLabel(p)+'</option>').join('')+'</select>'+
   '</div>'+
   '<div class="filter-group" role="group" aria-label="تصفية التصنيف والطبيعة">'+

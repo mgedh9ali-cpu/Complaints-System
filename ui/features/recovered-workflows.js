@@ -64,13 +64,41 @@ function complaintWorkflowPanel(c){
  (c.archivedAt?'<p class="risk-note">مؤرشفة: '+esc(c.archiveReason||'')+'</p>':'')+
  (c.duplicateOf?'<p>مكررة عن <bdi dir="ltr">'+esc(c.duplicateOf)+'</bdi></p>':'')+'</div>';
 }
-function openRecordStatus(id,complete=false){
- const c=db.complaints.find(x=>x.id===id);if(!c||c.archivedAt||!uiCan('complaints.status'))return toast('لا يمكن تغيير حالة هذا السجل.','warn');
- const transitions={draft:['new','cancelled'],new:['in_progress','cancelled','draft'],in_progress:['closed','cancelled'],awaiting_reply:['in_progress','closed','cancelled'],awaiting_approval:['in_progress','closed','cancelled'],closed:uiCan('complaints.reopen')?['in_progress']:[],cancelled:uiCan('complaints.reopen')?['in_progress']:[]};
- if(complete&&!canCompleteRecord(c))return toast('لا يمكن إتمام معالجة هذا السجل.','warn');
- const next=complete?['closed']:(transitions[c.status]||[]);if(!next.length)return toast('لا توجد انتقالات متاحة.','warn');
- modal(complete?'إغلاق السجل':'تغيير الحالة',esc(id),'<div class="form-field"><label for="detailStatus">الحالة الجديدة</label><select class="select-field" id="detailStatus" data-complete-processing="'+(complete?'true':'false')+'">'+(complete?'':'<option value="">اختر الحالة</option>')+next.map(s=>'<option value="'+esc(s)+'">'+esc(statusLabel(s))+'</option>').join('')+'</select></div><div class="form-field"><label for="statusReason">السبب</label><textarea class="textarea-field" id="statusReason" maxlength="500"'+(complete?' required minlength="3" placeholder="دوّن نتيجة المعالجة أو سبب الإغلاق"':'')+'></textarea></div>', '<button class="btn" data-action="close-modal">إلغاء</button><button class="btn btn-primary" data-action="change-status" data-id="'+esc(id)+'">'+(complete?'متابعة الإغلاق':'حفظ الحالة')+'</button>');
+function recordStatusOptions(c){
+ const transitions={
+  draft:['new','cancelled'],new:['in_progress','suspended','cancelled','draft'],
+  in_progress:['suspended','closed','cancelled'],
+  awaiting_reply:['in_progress','suspended','closed','cancelled'],
+  awaiting_approval:['in_progress','suspended','closed','cancelled'],
+  suspended:['in_progress','closed','cancelled']
+ };
+ if(['closed','cancelled'].includes(c.status))return uiCan('complaints.reopen')?['in_progress']:[];
+ return transitions[c.status]||[];
+}
+
+function openRecordStatus(id,requested=''){
+ const c=db.complaints.find(x=>x.id===id);
+ if(!c||c.archivedAt||!uiCan('complaints.status'))return toast('لا يمكن تغيير حالة هذا السجل.','warn');
+ const options=recordStatusOptions(c);
+ const complete=requested==='closed'&&canCompleteRecord(c);
+ if(requested&&!complete&&!options.includes(requested))return toast('هذا الإجراء غير متاح لحالة السجل الحالية.','warn');
+ const next=requested?[requested]:options;
+ if(!next.length)return toast('لا توجد انتقالات متاحة.','warn');
+ const titles={closed:'إغلاق السجل',suspended:'تعليق السجل',in_progress:'استئناف المعالجة'};
+ const labels={closed:'حفظ وإغلاق السجل',suspended:'حفظ التعليق',in_progress:'استئناف المعالجة'};
+ const selector='<select class="select-field" id="detailStatus" data-record-id="'+esc(id)+'" data-complete-processing="'+complete+'">'+
+  (requested?'':'<option value="">اختر الحالة</option>')+next.map(s=>'<option value="'+s+'">'+esc(statusLabel(s))+'</option>').join('')+'</select>';
+ const save=(label,kind,addAnother=false)=>'<button type="button" class="btn '+kind+'" data-action="change-status" data-id="'+esc(id)+'"'+
+  (addAnother?' data-add-another="true"':'')+'>'+label+'</button>';
+ modal(titles[requested]||'تغيير الحالة',esc(id),
+  (requested?'<div hidden>'+selector+'</div>':'<div class="form-field"><label for="detailStatus">الحالة الجديدة</label>'+selector+'</div>')+
+  (requested==='in_progress'?'<p>سيعود السجل إلى حالة قيد المعالجة.</p>':'')+
+  '<div class="form-field"><label for="statusReason">'+(complete?'نتيجة المعالجة أو سبب الإغلاق':requested==='suspended'?'سبب التعليق':'السبب')+'</label><textarea class="textarea-field" id="statusReason" maxlength="500"></textarea></div>',
+  '<button class="btn" data-action="close-modal">إلغاء</button>'+
+  (complete&&uiCan('complaints.create')?save('إغلاق وتسجيل سجل جديد','',true):'')+
+  save(labels[requested]||'حفظ الحالة','btn-primary'));
  updateReasonSheet();
+ $('#statusReason')?.focus();
 }
 function openRecordReferrals(id){
  const c=db.complaints.find(x=>x.id===id);if(!c||!uiCan('complaints.read'))return;

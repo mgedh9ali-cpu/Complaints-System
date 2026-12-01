@@ -7,7 +7,7 @@ const palette = ['#14705b','#225b83','#a46121','#6954a1','#8c426c','#396747'];
 const filterNames = {from:'من',to:'إلى',recordType:'النوع',status:'الحالة',entity:'الجهة',province:'المحافظة',priority:'الأولوية',category:'التصنيف'};
 const indicators = m => [['إجمالي السجلات',m.count],['مفتوحة',m.open ?? m.count-m.closed],['مغلقة',m.closed],['غير مكتملة',m.drafts ?? 0],['ملغاة',m.cancelled ?? 0]];
 const summary = m => indicators(m).map(([key,value])=>key+' '+value).join(' · ');
-const statusNames={new:'جديدة',in_progress:'قيد المعالجة',awaiting_reply:'قيد المعالجة',awaiting_approval:'قيد المعالجة',draft:'غير مكتملة',closed:'مغلقة',cancelled:'ملغاة'};
+const statusNames={new:'جديدة',in_progress:'قيد المعالجة',suspended:'معلّقة',awaiting_reply:'قيد المعالجة',awaiting_approval:'قيد المعالجة',draft:'غير مكتملة',closed:'مغلقة',cancelled:'ملغاة'};
 const filterValues={status:statusNames,recordType:{complaint:'شكوى',inquiry:'استفسار',contact:'تواصل'},priority:{normal:'عادية',high:'عالية',urgent:'عاجلة'}};
 const reportDate=new Intl.DateTimeFormat('ar-SY-u-nu-latn',{timeZone:'Asia/Damascus',dateStyle:'short',timeStyle:'short'});
 const metadata = m => [['أُنشئ في',Number.isFinite(Date.parse(m.generatedAt))?reportDate.format(new Date(m.generatedAt)):m.generatedAt],

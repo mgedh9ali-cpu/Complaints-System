@@ -218,6 +218,14 @@ test(
       });
       assert.equal(rejected.status, 400, "retired workflow states cannot be selected");
     }
+    const setTableStatus = (status, reason) => request("/api/complaints/" + tableComplaint.id + "/status", {
+      method: "PATCH", body: JSON.stringify({status, reason}),
+    });
+    assert.equal((await setTableStatus("suspended")).status, 400);
+    const paused = await setTableStatus("suspended", "بانتظار مستند");
+    assert.equal(paused.status, 200);
+    assert.equal((await paused.json()).statusHistory.at(-1).reason, "بانتظار مستند");
+    assert.equal((await setTableStatus("in_progress")).status, 200);
     const tableClose = await request("/api/complaints/" + tableComplaint.id + "/status", {
       method: "PATCH", body: JSON.stringify({status:"closed",reason:"اكتملت المعالجة"}),
     });

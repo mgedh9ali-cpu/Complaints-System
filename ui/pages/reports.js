@@ -1,6 +1,6 @@
 /* Local reporting: all charts and downloads share the same applied filters. */
 let reportFilters={from:'',to:'',province:'',category:'',status:'',priority:'',recordType:''};
-const REPORT_STATUS_LABELS={draft:'غير مكتملة',new:'جديدة',in_progress:'قيد المعالجة',closed:'مغلقة',cancelled:'ملغاة'};
+const REPORT_STATUS_LABELS={draft:'غير مكتملة',new:'جديدة',in_progress:'قيد المعالجة',suspended:'معلّقة',closed:'مغلقة',cancelled:'ملغاة'};
 function reportDisplayStatus(status){return ['awaiting_reply','awaiting_approval'].includes(status)?'in_progress':status;}
 const REPORT_PRIORITY_LABELS={normal:'عادية',high:'عالية',urgent:'عاجلة'};
 function reportRecordType(c){

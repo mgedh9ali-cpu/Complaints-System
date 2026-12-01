@@ -13,6 +13,7 @@ const STATUS_LABELS = Object.freeze({
   draft: 'غير مكتملة',
   new: 'جديدة',
   in_progress: 'قيد المعالجة',
+  suspended: 'معلّقة',
   closed: 'مغلقة',
   cancelled: 'ملغاة'
 });

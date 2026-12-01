@@ -148,6 +148,8 @@ function intakeFooterHtml() {
   return '<div class="intake-save-actions"><span class="small-copy">Ctrl + Enter للحفظ</span>'+
     (uiCan('settings.manage')?'<button type="button" class="btn" data-action="intake-settings">إدارة القوائم</button>':'')+
     '<button type="button" class="btn" data-action="close-modal">إلغاء</button>'+
+    (uiCan('complaints.status')?'<button type="button" class="btn" data-action="save-and-close-record">حفظ وإغلاق السجل</button>':'')+
+    '<button type="button" class="btn" data-action="save-and-new">حفظ وتسجيل سجل آخر</button>'+
     '<button type="button" class="btn btn-primary" data-action="save-complaint">حفظ السجل</button></div>';
 }
 function renderIntakeWizard() {
@@ -320,7 +322,7 @@ function restoreComplaintDraft() {
 }
 
 let intakeSavePending = false;
-async function createComplaint(asDraft = false, addAnother = false) {
+async function createComplaint(asDraft = false, addAnother = false, closeRecord = false) {
   if(intakeSavePending)return false;
   intakeCollectVisible();
   const d = intakeWizard.data;
@@ -401,10 +403,12 @@ async function createComplaint(asDraft = false, addAnother = false) {
         close.disabled = !ok;
         const status = $('#intakeAttachmentStatus');
         if (status) status.textContent = ok ? 'تم حفظ المرفقات.' : 'افتح السجل لمراجعة المرفقات قبل الإغلاق.';
+        if(ok&&closeRecord)openRecordStatus(id,'closed');
       }
     } }));
     intakeWizard.files = [];
-    if(addAnother){render();newComplaint();}
+    if(addAnother)newComplaint();
+    if(closeRecord&&!asDraft&&!files.length)openRecordStatus(id,'closed');
     toast((asDraft?'تم حفظ المسودة ':'تم فتح السجل ') + response.complaint.id);
   } catch (error) {
     toast('تعذر حفظ السجل: ' + error.message, 'error');

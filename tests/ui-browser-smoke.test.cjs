@@ -44,7 +44,7 @@ function createFakeBrowser(role='admin',initialReply=null,userId='u1',sharedLoca
   updated:'2026-11-01T00:00:00Z',due:'2026-11-09T00:00:00Z',
   notes:[],timeline:[],referrals:[],reply:initialReply
  }],notifications:[],templates:[],settings:{slaDays:7,slaApproved:false}};
- let revision=1;
+ let revision=1,statusError=null;
  const calls=[];
  const fetch=async (url,options={})=>{
   calls.push({url,method:options.method||'GET',headers:options.headers||{},body:options.body});
@@ -72,7 +72,9 @@ function createFakeBrowser(role='admin',initialReply=null,userId='u1',sharedLoca
   else if(url==='/api/complaints/SY-2026-10001'&&options.method==='PATCH'){
    Object.assign(state.complaints[0],JSON.parse(options.body));revision+=1;response={ok:true,revision};
   }else if(url.includes('/status')&&options.method==='PATCH'){
-   state.complaints[0].status=JSON.parse(options.body).status;
+   if(statusError)return {ok:false,status:409,json:async()=>({error:statusError})};
+   const record=state.complaints.find(c=>url.endsWith('/'+c.id+'/status'));
+   record.status=JSON.parse(options.body).status;
    revision+=1;
    response={ok:true,revision};
   }else response={users:[]};
@@ -111,7 +113,7 @@ function createFakeBrowser(role='admin',initialReply=null,userId='u1',sharedLoca
   }};
   return events.get('click')({target,preventDefault(){},stopPropagation(){}});
  }
- return {node,events,windowEvents,location,historyEntries,click,navigate,goto,calls,state,window,downloads,localStorage,sessionStorage,runIntakeTimers};
+ return {node,events,windowEvents,location,historyEntries,click,navigate,goto,calls,state,window,downloads,localStorage,sessionStorage,runIntakeTimers,setStatusError(error){statusError=error;}};
 }
 
 test('dashboard quick links navigate to their requested page',async()=>{
@@ -224,6 +226,44 @@ test('status change uses authenticated CSRF-protected API and refreshes authorit
  assert.equal(request.headers['X-CSRF-Token'],'token-from-session');
  assert.match(ui.node('#content').innerHTML,/قيد المعالجة/);
  assert.equal(ui.location.hash,'#complaint/SY-2026-10001');
+});
+
+test('closing from the registry keeps the reason on refusal and can open a fresh intake after success',async()=>{
+ const ui=createFakeBrowser();for(let i=0;i<30;i++)await Promise.resolve();
+ const id=ui.state.complaints[0].id;
+ ui.goto('complaints');
+ await ui.click('complete-record',id);
+ assert.match(ui.node('#modalRoot').innerHTML,/حفظ وإغلاق السجل/);
+ ui.node('#detailStatus').value='closed';ui.node('#detailStatus').dataset.completeProcessing='true';
+ ui.node('#statusReason').value='انتهت المتابعة';
+ ui.setStatusError('أكمل الإحالة أولًا.');
+ await ui.click('change-status',id,{addAnother:'true'});
+ assert.equal(ui.state.complaints[0].status,'new');
+ assert.match(ui.node('#modalRoot').innerHTML,/id="statusReason"/);
+ assert.equal(ui.node('#statusReason').value,'انتهت المتابعة');
+ ui.setStatusError(null);
+ ui.node('action-change-status').disabled=false;
+ await ui.click('change-status',id,{addAnother:'true'});
+ assert.equal(ui.state.complaints[0].status,'closed');
+ assert.equal(ui.location.hash,'#complaints');
+ assert.match(ui.node('#modalRoot').innerHTML,/id="newComplaintForm"/);
+ assert.match(ui.node('#modalRoot').innerHTML,/id="modalTitle">تسجيل شكوى/);
+ assert.equal(ui.calls.filter(call=>call.url==='/api/complaints'&&call.method==='POST').length,0);
+});
+
+test('intake can save and continue or save and open the close form without closing the record early',async()=>{
+ const ui=createFakeBrowser();for(let i=0;i<30;i++)await Promise.resolve();
+ await ui.click('new-complaint');
+ ui.node('#cSummary').value='موضوع الحفظ الأول';
+ await ui.click('save-and-new');
+ assert.match(ui.node('#modalRoot').innerHTML,/id="newComplaintForm"/);
+ assert.doesNotMatch(ui.node('#modalRoot').innerHTML,/موضوع الحفظ الأول/);
+ ui.node('#cSummary').value='موضوع الإغلاق';
+ await ui.click('save-and-close-record');
+ assert.match(ui.node('#modalRoot').innerHTML,/id="statusReason"/);
+ assert.equal(ui.state.complaints.at(-1).status,'new');
+ assert.equal(ui.calls.filter(call=>call.url==='/api/complaints'&&call.method==='POST').length,2);
+ assert.equal(ui.calls.filter(call=>call.url.endsWith('/status')).length,0);
 });
 
 test('reviewer cannot call state transition endpoint from UI',async()=>{
@@ -539,11 +579,11 @@ test('reopening a closed record exposes the same required reason control as clos
  select.value='cancelled';update();assert.equal(reason.required,true);assert.equal(wrapper.hidden,false);
 });
 
-test('quick save persists one record, offers two actions, then opens a clean form',async()=>{
+test('quick save persists one record and offers a fresh form or the saved record',async()=>{
  const ui=createFakeBrowser();for(let i=0;i<25;i++)await Promise.resolve();
  ui.click('new-complaint');ui.click('intake-pick-type',undefined,{type:'complaint'});
  ui.node('#cSummary').value='سجل للحفظ المتتابع';
- assert.doesNotMatch(ui.node('#modalRoot').innerHTML,/data-action="save-and-new"/);
+ assert.match(ui.node('#modalRoot').innerHTML,/data-action="save-and-new"/);
  const first=ui.click('save-complaint');const second=ui.click('save-complaint');await Promise.all([first,second]);
  for(let i=0;i<40;i++)await Promise.resolve();
  assert.equal(ui.calls.filter(c=>c.url==='/api/complaints'&&c.method==='POST').length,1);
@@ -582,7 +622,7 @@ test('single operator UI exposes no assignment, collaborators or employee manage
 });
 
 
-test('quick intake exposes basic fields in order, one save, local suggestions and automatic date',async()=>{
+test('quick intake exposes basic fields, clear save actions, local suggestions and automatic date',async()=>{
  const ui=createFakeBrowser();for(let i=0;i<25;i++)await Promise.resolve();
  ui.state.complaints.push({...ui.state.complaints[0],id:'hint-only',name:'<img onerror=x>',entity:'<unsafe>',category:'متكرر'});
  await ui.click('new-complaint');const html=ui.node('#modalRoot').innerHTML;
@@ -597,7 +637,7 @@ test('quick intake exposes basic fields in order, one save, local suggestions an
  assert.match(html,/list="intakeNames"/);assert.match(html,/&lt;img onerror=x&gt;/);assert.doesNotMatch(html,/<img/);
  assert.match(html,/id="cFirstContactDate"[^>]*value="\d{4}-\d{2}-\d{2}"/);
  assert.equal((html.match(/data-action="save-complaint"/g)||[]).length,1);
- assert.doesNotMatch(html,/intake-next|save-and-new|cOwner/);
+ assert.doesNotMatch(html,/intake-next|cOwner/);
 });
 
 test('quick intake keeps a draft across close and navigation and restores it without overwriting it',async()=>{

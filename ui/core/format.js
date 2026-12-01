@@ -53,8 +53,8 @@ function missingFieldsHtml(c){
 }
 function isLate(c){return !c.archivedAt && db.settings.slaApproved && !['closed','cancelled','draft'].includes(c.status) && Number.isFinite(new Date(c.due).getTime()) && Date.now()>new Date(c.due).getTime();}
 function isDueSoon(c,now=Date.now()){const due=Date.parse(c?.due);return Boolean(c&&!c.archivedAt&&db.settings.slaApproved&&!['closed','cancelled','draft'].includes(c.status)&&Number.isFinite(due)&&due>now&&due<=now+48*60*60*1000);}
-function statusLabel(s){return ({draft:'غير مكتملة',new:'جديدة',in_progress:'قيد المعالجة',awaiting_reply:'قيد المعالجة',awaiting_approval:'قيد المعالجة',closed:'مغلقة',cancelled:'ملغاة'})[s]||s;}
-function statusClass(s){return ({draft:'new',new:'new',in_progress:'progressing',awaiting_reply:'progressing',awaiting_approval:'progressing',closed:'closed',cancelled:'closed'})[s]||'closed';}
+function statusLabel(s){return ({draft:'غير مكتملة',new:'جديدة',in_progress:'قيد المعالجة',suspended:'معلّقة',awaiting_reply:'قيد المعالجة',awaiting_approval:'قيد المعالجة',closed:'مغلقة',cancelled:'ملغاة'})[s]||s;}
+function statusClass(s){return ({draft:'new',new:'new',in_progress:'progressing',suspended:'waiting',awaiting_reply:'progressing',awaiting_approval:'progressing',closed:'closed',cancelled:'closed'})[s]||'closed';}
 function recordOptions(key, items = db.settings?.[key]) {
   const cleared = db.settings?.clearedOptionLists;
   return Array.isArray(items) && (items.length || (Array.isArray(cleared) && cleared.includes(key)))
@@ -95,7 +95,14 @@ function enhanceGlassDetail(){
  const reason=$('#statusReason');if(reason)reason.closest?.('.form-field')?.classList.add('reason-sheet');
  if($('#detailStatus'))updateReasonSheet();
 }
-function updateReasonSheet(){const reason=$('#statusReason');if(reason){const next=$('#detailStatus')?.value;const current=db.complaints.find(c=>c.id===currentId);const required=Boolean(next)&&(['closed','cancelled'].includes(next)||['closed','cancelled'].includes(current?.status));reason.required=required;const wrap=reason.closest?.('.form-field');if(wrap)wrap.hidden=!required;}}
+function updateReasonSheet(){
+ const reason=$('#statusReason'), select=$('#detailStatus');
+ if(!reason||!select)return;
+ const current=db.complaints.find(c=>c.id===(select.dataset?.recordId||currentId));
+ const required=Boolean(select.value)&&(['closed','cancelled','suspended'].includes(select.value)||['closed','cancelled'].includes(current?.status));
+ reason.required=required;
+ const wrap=reason.closest?.('.form-field');if(wrap)wrap.hidden=!required;
+}
 function scrollComplaintSection(target,source){
  const allowed=new Set(['complaint-summary','complaint-attachments','complaint-actions','complaint-referrals','complaint-timeline','complaint-notes']);
  if(!allowed.has(target))return;
@@ -108,8 +115,7 @@ async function chooseWorkflowStep(status){
  const complaint=db.complaints.find(item=>item.id===currentId);let select=$('#detailStatus');
  if(complaint&&!select&&typeof openRecordStatus==='function'){openRecordStatus(currentId);select=$('#detailStatus');}
  if(!complaint||!select||!uiCan('complaints.status'))return toast('لا تملك صلاحية تغيير حالة الشكوى.','error');
- const allowed={draft:['new','cancelled'],new:['in_progress','cancelled','draft'],in_progress:['closed','cancelled'],awaiting_reply:['in_progress','closed','cancelled'],awaiting_approval:['in_progress','closed','cancelled'],closed:uiCan('complaints.reopen')?['in_progress']:[],cancelled:uiCan('complaints.reopen')?['in_progress']:[]};
- if(!(allowed[complaint.status]||[]).includes(status))return toast('انتقال الحالة غير مسموح.','error');
+ if(!recordStatusOptions(complaint).includes(status))return toast('انتقال الحالة غير مسموح.','error');
  select.value=status;updateReasonSheet();
  if(['closed','cancelled'].includes(status)){
   // The status editor is now a dialog.

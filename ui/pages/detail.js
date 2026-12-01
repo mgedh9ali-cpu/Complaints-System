@@ -37,6 +37,10 @@ function complaintDetailPage() {
     ['قناة الورود', ({phone:'الهاتف',whatsapp:'واتساب',telegram:'تلغرام',other:'أخرى'})[c.source] || c.source],
     ['المحافظة', c.province], ['التصنيف', c.category], ['طبيعة السجل', c.nature], ['الجهة المختصة', c.entity],
     ['تاريخ أول تواصل', c.firstContactDate], ['تاريخ التسجيل', dateText(c.created)]];
+  if (['suspended','closed'].includes(c.status)) {
+    const reason = (c.statusHistory || []).findLast(entry => entry.to === c.status)?.reason;
+    if (reason) fields.push([c.status === 'suspended' ? 'سبب التعليق' : 'سبب الإغلاق', reason]);
+  }
   if (Number.isFinite(c.amount)) fields.push(['المبلغ', complaintAmountText(c.amount)]);
   if (type !== 'complaint' && c.relatedToCurrent) {
     const related = { yes:'نعم', no:'لا', unknown:'غير محدد' }[c.relatedToCurrent];

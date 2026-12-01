@@ -7,21 +7,13 @@ const { DEFAULT_SETTINGS, DEFAULT_TEMPLATES } = require('../../lib/default-setti
 const { dayBoundary } = require('../../lib/work-time');
 const { applyReplyTransition } = require('../../lib/reply-workflow');
 
-const ALLOWED_TRANSITIONS = Object.freeze({
-  draft: ['new', 'cancelled'],
-  new: ['in_progress', 'cancelled', 'draft'],
-  in_progress: ['closed', 'cancelled'],
-  awaiting_reply: ['in_progress', 'closed', 'cancelled'],
-  awaiting_approval: ['in_progress', 'closed', 'cancelled'],
-  closed: [],
-  cancelled: []
-});
+const { ALLOWED_TRANSITIONS } = require('../../lib/validation');
 const STATUS_LABELS = Object.freeze({
   draft: 'مسودة', new: 'جديدة', in_progress: 'قيد المعالجة',
   awaiting_reply: 'بانتظار رد الجهة', awaiting_approval: 'بانتظار الاعتماد',
-  closed: 'مغلقة', cancelled: 'ملغاة'
+  suspended: 'معلّقة', closed: 'مغلقة', cancelled: 'ملغاة'
 });
-const REASON_REQUIRED = Object.freeze(new Set(['closed', 'cancelled']));
+const REASON_REQUIRED = Object.freeze(new Set(['closed', 'cancelled', 'suspended']));
 const EDITABLE_FIELDS = ['recordType','name','phone','province','entity','category','nature','priority','owner','summary','details','confidentiality','source','firstContactDate','amount'];
 
 function emptyState() {
@@ -469,8 +461,8 @@ function createComplaintsService({ db, audit, logger, rolesService, singleOperat
         return { ok: false, status: 409, approvalRequired: true, error: 'الإلغاء بعد إحالة رسمية يتطلب موافقة ثانية.' };
       }
     }
-    if (REASON_REQUIRED.has(toStatus) && (!reason || !String(reason).trim())) {
-      return { ok: false, status: 400, error: 'سبب الانتقال مطلوب للإغلاق أو الإلغاء.' };
+    if (REASON_REQUIRED.has(toStatus) && (typeof reason !== 'string' || !reason.trim() || reason.length > 500)) {
+      return { ok: false, status: 400, error: 'أدخل سببًا صالحًا للإغلاق أو الإلغاء أو التعليق (500 حرف على الأكثر).' };
     }
     const now = new Date().toISOString();
     complaint.status = toStatus;
@@ -587,6 +579,7 @@ function createComplaintsService({ db, audit, logger, rolesService, singleOperat
     if (idx < 0) return { ok: false, status: 404, error: 'الشكوى غير موجودة.' };
     const prev = state.complaints[idx];
     if (['closed', 'cancelled'].includes(prev.status) || prev.archivedAt) return { ok: false, status: 409, error: 'لا يمكن إحالة شكوى مغلقة.' };
+    if (prev.status === 'suspended') return { ok: false, status: 409, error: 'استأنف المعالجة قبل إحالة السجل المعلّق.' };
     const fromStatus = prev.status || 'new';
     const now = new Date().toISOString();
     const referral = {

@@ -97,10 +97,13 @@ function editComplaintModal(id){
   selectField('الجهة','editEntity',options(db.settings.entities,c.entity),c.entity||'')+field('الموضوع','editSummary',c.summary||'','text',true,'maxlength="180"')+
   field('المبلغ (اختياري)','editAmount',c.amount??'','text',false,complaintAmountInput)+
   '<div class="form-field full"><label for="editDetails">التفاصيل</label><textarea class="textarea-field" id="editDetails" maxlength="10000">'+esc(c.details||'')+'</textarea></div></div></form>',
-  '<button class="btn" data-action="close-modal">إلغاء</button><button class="btn btn-primary" type="button" data-action="save-complaint-edit" data-id="'+esc(id)+'">حفظ التعديلات</button>');
+  '<button class="btn" data-action="close-modal">إلغاء</button>'+
+  (canCompleteRecord(c)?'<button class="btn" type="button" data-action="save-complaint-edit" data-close-record="true" data-id="'+esc(id)+'">حفظ وإغلاق السجل</button>':'')+
+  '<button class="btn btn-primary" type="button" data-action="save-complaint-edit" data-id="'+esc(id)+'">حفظ التعديلات</button>');
 }
-async function saveComplaintEdit(id){
-  if(!$('#editComplaintForm')?.reportValidity())return false;
+async function saveComplaintEdit(id,closeRecord=false){
+  const form=$('#editComplaintForm');
+  if(!form?.reportValidity()||form.dataset.saving==='true')return false;
   const record=db.complaints.find(c=>c.id===id);
   if(!canEditRecord(record))return toast('لا تملك صلاحية التعديل.','error');
   if(!$('#editSummary')?.value.trim())return toast('الموضوع مطلوب.','warn');
@@ -111,7 +114,19 @@ async function saveComplaintEdit(id){
     return toast('أدخل مبلغًا موجبًا أو صفرًا، بمنزلتين عشريتين على الأكثر.','warn');
   }
   if(amount!==null||record.amount!=null)body.amount=amount;
-  try{await flushUiBeforeAction();const result=await api('/api/complaints/'+encodeURIComponent(id),{method:'PATCH',headers:{'X-State-Revision':String(stateRevision)},body:JSON.stringify(body)});closeModal();await reloadStoredState();toast('تم حفظ التعديلات.');if(result.undoToken)showStatusUndo(id,result.undoToken,result.undoExpiresAt,'edit');}catch(error){return toast(error.message,'error');}
+  form.dataset.saving='true';
+  try{
+    await flushUiBeforeAction();
+    const result=await api('/api/complaints/'+encodeURIComponent(id),{method:'PATCH',headers:{'X-State-Revision':String(stateRevision)},body:JSON.stringify(body)});
+    closeModal();
+    await reloadStoredState();
+    toast('تم حفظ التعديلات.');
+    if(closeRecord)openRecordStatus(id,'closed');
+    else if(result.undoToken)showStatusUndo(id,result.undoToken,result.undoExpiresAt,'edit');
+  }catch(error){
+    toast(error.message,'error');
+    return false;
+  }finally{delete form.dataset.saving;}
 }
 async function flushUiBeforeAction(){if(stateConflict)throw new Error('حل تعارض البيانات قبل تنفيذ إجراء جديد.');await persistQueue;if(persistTimer){clearTimeout(persistTimer);persistTimer=null;await persistUiNow();}}
 async function reloadStoredState(){const stored=await api('/api/state');db=stored.state||cleanState();stateRevision=Number(stored.revision)||0;stateConflict=false;stateLoaded=true;render();}

@@ -54,7 +54,9 @@ try{
 switch(a){
 case 'complaint-more':complaintActionsModal(id);break;
 case 'open-record-status':openRecordStatus(id);break;
-case 'complete-record':openRecordStatus(id,true);break;
+case 'complete-record':openRecordStatus(id,'closed');break;
+case 'suspend-record':openRecordStatus(id,'suspended');break;
+case 'resume-record':openRecordStatus(id,'in_progress');break;
 case 'open-record-approvals':openRecordApprovals(id);break;
 case 'request-complaint-delete':requestComplaintDeletion(id);break;
  case 'confirm-owner-delete':await withButtonLock(el,()=>confirmOwnerDelete(id),'جارٍ الحذف…');break;
@@ -135,13 +137,14 @@ case 'close-modal':cancelPendingSyncImport?.();closeModal();break;
 case 'backdrop-close':if(e.target===el){cancelPendingSyncImport?.();closeModal();}break;
 case 'new-complaint':newComplaint();break;
 case 'save-complaint':await withButtonLock(el,()=>createComplaint(),'جارٍ حفظ الشكوى…');break;
+case 'save-and-close-record':await withButtonLock(el,()=>createComplaint(false,false,true),'جارٍ حفظ السجل…');break;
 case 'save-and-new':await withButtonLock(el,()=>createComplaint(false,true),'جارٍ الحفظ وفتح سجل جديد…');break;
 case 'save-incomplete':await withButtonLock(el,()=>createComplaint(true),'جارٍ حفظ المسودة…');break;
 case 'detail':recentComplaintIds=[id,...recentComplaintIds.filter(x=>x!==id)].slice(0,8);detailModal(id);break;
 case 'detail-back':go(detailReturnPage==='complaint-detail'?'complaints':detailReturnPage);break;
 case 'detail-section':scrollComplaintSection(el.dataset.target,el);break;
 case 'glass-step':await chooseWorkflowStep(el.dataset.status);break;
-case 'change-status':await withButtonLock(el,()=>changeStatus(id),'جارٍ تحديث الحالة…');break;
+case 'change-status':await withButtonLock(el,()=>changeStatus(id,el.dataset.addAnother==='true'),'جارٍ تحديث الحالة…');break;
 case 'change-priority':changePriority(id);break;
 case 'add-note':addNote(id);break;
 case 'save-note':await withButtonLock(el,()=>saveNote(id),'جارٍ حفظ الملاحظة…');break;
@@ -195,7 +198,7 @@ case 'save-setting':await withButtonLock(el,()=>saveSetting(el.dataset.type,el.d
 case 'add-category':addSetting('categories');break;
 case 'change-password':passwordChangeModal();break;
 case 'save-password-change':await withButtonLock(el,()=>savePasswordChange(),'جارٍ تغيير كلمة المرور…');break;
-case 'save-complaint-edit':await withButtonLock(el,()=>saveComplaintEdit(id),'جارٍ حفظ التعديلات…');break;
+case 'save-complaint-edit':await withButtonLock(el,()=>saveComplaintEdit(id,el.dataset.closeRecord==='true'),'جارٍ حفظ التعديلات…');break;
 case 'registry-prev':registryPage=Math.max(1,registryPage-1);render();break;
 case 'registry-next':registryPage+=1;render();break;
 case 'registry-layout':{
