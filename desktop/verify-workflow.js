@@ -59,7 +59,7 @@ async function verifyWorkflow(webContents, credentials) {
     await until(()=>find('#editComplaintForm'));
     fill('#editSummary','اختبار حفظ التعديلات');
     fill('#editProvince','');fill('#editCategory','');fill('#editEntity','');fill('#editDetails','');
-    click('#modalRoot [data-action="save-complaint-edit"]');
+    click('#modalRoot [data-action="save-complaint-edit"]:not([data-close-record])');
     await until(async()=>(await records()).some(c=>c.id===id&&c.summary==='اختبار حفظ التعديلات'&&!c.province&&!c.category&&!c.entity&&!c.details),'Save changed subject with optional fields cleared');
     await until(()=>!find('#modalRoot').dataset.open&&find('#content h1')?.textContent==='اختبار حفظ التعديلات');
 
@@ -79,7 +79,25 @@ async function verifyWorkflow(webContents, credentials) {
     click('[data-action="detail"][data-id="'+id+'"]');
     await until(()=>find('.complaint-page')?.dataset.complaintId===id);
     assert(find('#content [data-action="edit-complaint"]'));
-    return {passed:true,checks:['login','intake','search','save-changes','simplified-record','queue-reset']};
+    stage = 'suspend and resume';
+    click('#content [data-action="suspend-record"]');
+    fill('#statusReason','بانتظار مستند اختباري');
+    click('#modalRoot [data-action="change-status"]');
+    await until(()=>find('#content [data-action="resume-record"]')&&!find('#modalRoot').dataset.open);
+    assert((await records()).some(c=>c.id===id&&c.status==='suspended'&&c.statusHistory.at(-1).reason==='بانتظار مستند اختباري'));
+    click('#content [data-action="resume-record"]');
+    click('#modalRoot [data-action="change-status"]');
+    await until(()=>find('#content [data-action="suspend-record"]')&&!find('#modalRoot').dataset.open);
+    assert((await records()).some(c=>c.id===id&&c.status==='in_progress'));
+
+    stage = 'close and register another';
+    click('#content [data-action="complete-record"]');
+    fill('#statusReason','اكتملت المعالجة الاختبارية');
+    click('#modalRoot [data-action="change-status"][data-add-another="true"]');
+    await until(()=>find('#newComplaintForm')&&find('#modalRoot').dataset.open);
+    assert(find('#cSummary').value==='');
+    assert((await records()).some(c=>c.id===id&&c.status==='closed'&&c.statusHistory.at(-1).reason==='اكتملت المعالجة الاختبارية'));
+    return {passed:true,checks:['login','intake','search','save-changes','simplified-record','queue-reset','suspend-and-resume','close-and-register-another']};
   }
   return webContents.executeJavaScript('(' + exercise.toString() + ')(' + JSON.stringify(credentials) + ')');
 }
