@@ -623,7 +623,6 @@
   .registry-table .col-owner { display: none; }
 }
 @media (max-width: 640px) {
-  .registry-table .col-type,
   .registry-table .col-pri { display: none; }
   .complaint-page-tabs { top: 56px; }
   .detail-field { grid-template-columns: 1fr; gap: 2px; }
@@ -700,3 +699,30 @@ html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="
 .dashboard-compact .completion-list > li { padding-block:8px; }
 @media(max-width:1050px){.dashboard-compact .dashboard-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.dashboard-compact .dashboard-today-card{grid-column:1/-1;}}
 @media(max-width:620px){.dashboard-compact .dashboard-overview-grid{grid-template-columns:minmax(0,1fr);}.dashboard-compact .dashboard-today-card{grid-column:auto;}.dashboard-compact .heading-actions{width:100%;}.dashboard-compact .dashboard-stats{grid-template-columns:repeat(2,minmax(0,1fr)) !important;}}
+
+.record-type-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: .45em;
+  white-space: nowrap;
+}
+.record-type-mark[data-record-type="complaint"] { --record-type-color: #dc762e; }
+.record-type-mark[data-record-type="inquiry"] { --record-type-color: #5089db; }
+.record-type-mark[data-record-type="contact"] { --record-type-color: #319f78; }
+.record-type-mark::before {
+  content: "";
+  flex: 0 0 .58em;
+  block-size: .58em;
+  border-radius: 50%;
+  background: var(--record-type-color);
+}
+.registry-workspace .registry-amount-fields {
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+}
+.registry-amount-fields .form-field { min-width: 0; margin: 0; }
+.registry-amount-fields .form-field :is(.field, .select-field) { width: 100%; }
+@media (max-width: 720px) {
+  .registry-workspace .registry-amount-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

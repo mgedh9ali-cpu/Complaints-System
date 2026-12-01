@@ -22,7 +22,7 @@ const STATUS_LABELS = Object.freeze({
   closed: 'مغلقة', cancelled: 'ملغاة'
 });
 const REASON_REQUIRED = Object.freeze(new Set(['closed', 'cancelled']));
-const EDITABLE_FIELDS = ['recordType','name','phone','province','entity','category','nature','priority','owner','summary','details','confidentiality','source','firstContactDate'];
+const EDITABLE_FIELDS = ['recordType','name','phone','province','entity','category','nature','priority','owner','summary','details','confidentiality','source','firstContactDate','amount'];
 
 function emptyState() {
   return { complaints: [], notifications: [], templates: structuredClone(DEFAULT_TEMPLATES), settings: structuredClone(DEFAULT_SETTINGS) };
@@ -350,6 +350,7 @@ function createComplaintsService({ db, audit, logger, rolesService, singleOperat
       nature: body.nature || '', priority: body.priority || 'normal', status,
       ...(singleOperator?{}:{owner:username||null}), summary: body.summary || '', details: body.details || '',
       firstContactDate: body.firstContactDate || null,
+      ...(body.amount != null ? { amount: body.amount } : {}),
       ...(body.recordType ? { recordType: body.recordType } : {}),
       ...(body.relatedToCurrent ? { relatedToCurrent: body.relatedToCurrent } : {}),
       created: now, updated: now,

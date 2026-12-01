@@ -6,6 +6,22 @@ data/
 *.sqlite
 *.sqlite3
 *.db
+*.db-wal
+*.db-shm
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+
+# Local complaints archives, backup keys and WhatsApp source material
+backups/
+WA_Exporter/
+whatsapp-imports/
+*.csb
+*.sqlite.enc
+complaints-*-key.json
+legacy-backup-recovery-key.json
+complaints-sync-*.json
 npm-debug.log*
 yarn-error.log*
 .DS_Store

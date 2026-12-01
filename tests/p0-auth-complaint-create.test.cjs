@@ -93,7 +93,8 @@ test('createComplaint writes both app_state and complaints table', () => {
       body: {
         summary: 'اختبار اتساق الإنشاء',
         province: 'دمشق',
-        category: 'استفسار عام'
+        category: 'شكوى مادية',
+        amount: 20.5
       },
       userId: user.id,
       username: user.username
@@ -106,7 +107,16 @@ test('createComplaint writes both app_state and complaints table', () => {
 
     const { state, revision } = complaints.readState();
     assert.equal(revision, result.revision);
-    assert.ok(state.complaints.some((c) => c.id === result.complaint.id));
+    assert.equal(state.complaints.find(c => c.id === result.complaint.id).amount, 20.5);
+    const patch = amount => complaints.updateComplaint({
+      complaintId: result.complaint.id,
+      body: { amount },
+      userId: user.id,
+      username: user.username
+    });
+    assert.equal(patch(0).complaint.amount, 0);
+    assert.equal(patch(null).complaint.amount, null);
+    assert.equal(complaints.readState().state.complaints[0].amount, null);
 
     const status = complaints.changeStatus({
       complaintId: result.complaint.id,

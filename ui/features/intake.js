@@ -1,6 +1,8 @@
 /* Single-screen intake; keep the shared draft/file state used by attachments. */
 let intakeWizard = { step: 1, recordType: 'complaint', data: {}, files: [] };
 const intakeTypes = { complaint: 'شكوى', inquiry: 'استفسار', contact: 'تواصل' };
+const financialComplaintCategory = 'شكوى مادية';
+const complaintAmountInput = 'inputmode="decimal" maxlength="24"';
 const intakeSources = [
   { value: 'phone', label: 'الهاتف' }, { value: 'whatsapp', label: 'واتساب' },
   { value: 'telegram', label: 'تلغرام' }, { value: 'other', label: 'أخرى' }
@@ -103,7 +105,7 @@ function intakeTextField(label, id, options = {}) {
   return '<div class="form-field '+(options.full?'full':'')+'"><label for="'+id+'">'+label+
     (options.required?' <span class="intake-required">مطلوب</span>':'')+'</label><input class="field" id="'+id+'" name="'+id+'" type="'+(options.type||'text')+'" '+
     (options.required?'required ':'')+'maxlength="'+(options.max||120)+'" autocomplete="off" '+
-    (options.placeholder?'placeholder="'+esc(options.placeholder)+'" ':'')+(options.list?'list="'+options.list+'" ':'')+(options.type==='tel'?'dir="ltr" inputmode="tel" ':'')+
+    (options.placeholder?'placeholder="'+esc(options.placeholder)+'" ':'')+(options.list?'list="'+options.list+'" ':'')+(options.type==='tel'?'dir="ltr" inputmode="tel" ':'')+(options.decimal?'inputmode="decimal" ':'')+
     'aria-describedby="'+id+'Error'+(options.hint?' '+id+'Hint':'')+'" value="'+esc(value)+'">'+(options.hint?'<p class="small-copy" id="'+id+'Hint">'+esc(options.hint)+'</p>':'')+'<p class="field-error" id="'+id+'Error" hidden></p></div>';
 }
 
@@ -124,10 +126,11 @@ function intakeQuickFormHtml() {
     '<div class="form-field full"><label for="cDetails">تفاصيل '+label+' (اختياري)</label><textarea class="textarea-field" rows="5" id="cDetails" maxlength="10000" aria-describedby="cDetailsError">'+esc(d.cDetails||'')+'</textarea><p class="field-error" id="cDetailsError" hidden></p></div></div>'+
     '<datalist id="intakeNames">'+intakeSuggestions('name')+'</datalist>'+
     '<datalist id="intakeEntities">'+intakeSuggestions('entity',recordOptions('entities'))+'</datalist>'+
-    '<datalist id="intakeCategories">'+intakeSuggestions('category',recordOptions('categories'))+'</datalist>'+
+    '<datalist id="intakeCategories">'+intakeSuggestions('category',type==='complaint'?[...new Set([financialComplaintCategory,...recordOptions('categories')])]:recordOptions('categories'))+'</datalist>'+
     '<details class="intake-additional" id="intakeAdditional"'+(intakeWizard.detailsOpen?' open':'')+'><summary><span>التصنيف والجهة والمرفقات</span></summary><div class="form-grid">'+
     intakeTextField('الجهة (إن عُرفت)','cEntity',{list:'intakeEntities'})+
     intakeTextField('التصنيف (إن عُرف)','cCategory',{list:'intakeCategories'})+
+    (type==='complaint'?intakeTextField('المبلغ (اختياري)','cAmount',{max:24,decimal:true}):'')+
     selectField('المحافظة','cProvince',db.settings.provinces,d.cProvince||'',false)+
     selectField('طبيعة السجل','cNature',db.settings.natures||[],d.cNature||'',false)+
     selectField('الأولوية','cPriority',db.settings.priorities,d.cPriority||'normal',false)+
@@ -168,6 +171,7 @@ function intakeRequireSummary() {
 function intakeValidate() {
   if(!intakeRequireSummary())return false;
   const d=intakeWizard.data;
+  if(intakeWizard.recordType==='complaint'&&Number.isNaN(parseComplaintAmount(d.cAmount)))return intakeFieldError('cAmount','أدخل مبلغًا موجبًا أو صفرًا، بمنزلتين عشريتين على الأكثر.');
   for(const [id,max,label] of [['cName',120,'الاسم'],['cPhone',40,'رقم الهاتف'],['cEntity',120,'الجهة'],['cCategory',120,'التصنيف'],['cSummary',180,'الملخص'],['cDetails',10000,'التفاصيل']]) {
     if(String(d[id]||'').length>max)return intakeFieldError(id,label+' أطول من الحد المسموح ('+max+' حرفًا).');
   }
@@ -339,6 +343,7 @@ async function createComplaint(asDraft = false, addAnother = false) {
     details: String(d.cDetails || '').trim(),
     source: d.cSource || 'phone',
     recordType,
+    amount: recordType==='complaint'?parseComplaintAmount(d.cAmount):undefined,
     relatedToCurrent: hasContactOptions ? (d.cRelatedToCurrent || 'unknown') : undefined,
     asDraft
   };

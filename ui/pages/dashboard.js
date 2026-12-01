@@ -5,12 +5,13 @@ function recordTypeOf(c) {
   if (['complaint','inquiry','contact'].includes(c?.recordType)) return c.recordType;
   const category = norm(c?.category || '');
   const nature = norm(c?.nature || '');
-  return category.includes('استفسار') || nature.includes('استفسار') ? 'inquiry' : 'complaint';
+  if (category.includes('استفسار') || nature.includes('استفسار')) return 'inquiry';
+  return [category,nature].some(value=>/^تواصل(?: |$)/.test(value))?'contact':'complaint';
 }
 function pillRecordType(c) {
   const type = recordTypeOf(c);
   const label = intakeTypes[type];
-  return '<span class="pill pill-' + (type === 'contact' ? 'inquiry' : type) + '">' + label + '</span>';
+  return '<span class="pill record-type-mark" data-record-type="' + type + '">' + label + '</span>';
 }
 
 function registryLayoutMode(){
@@ -31,7 +32,7 @@ function complaintCards(rows,opts={}){
     const late=isLate(c);
     const incomplete=typeof isIncomplete==='function'&&isIncomplete(c);
     const cardClass=['registry-card',late?'is-late':'',incomplete?'is-incomplete':'',selectedIds.has(c.id)?'is-selected':''].filter(Boolean).join(' ');
-    const meta=[c.name||'غير محدد',c.province||'',c.nature||c.category||''].filter(Boolean).join(' · ');
+    const meta=[c.name||'غير محدد',c.province||'',c.nature||c.category||'',Number.isFinite(c.amount)?'المبلغ '+complaintAmountText(c.amount):''].filter(Boolean).join(' · ');
     return '<article class="'+cardClass+'" role="listitem" data-id="'+esc(c.id)+'">'+
       (opts.select?'<label class="card-check"><input class="table-check row-check" type="checkbox" aria-label="تحديد '+esc(c.id)+'" data-id="'+esc(c.id)+'" '+(selectedIds.has(c.id)?'checked':'')+'></label>':'')+
       '<div class="card-top">'+ 
@@ -62,7 +63,7 @@ function complaintTable(rows,opts={}){
       const late=isLate(c);
       const incomplete=typeof isIncomplete==='function'&&isIncomplete(c);
       const rowClass=[late?'is-late':'',incomplete?'is-incomplete':'',selectedIds.has(c.id)?'is-selected':''].filter(Boolean).join(' ');
-      const meta=[c.name||'غير محدد',c.nature||'',c.category||''].filter(Boolean).join(' · ');
+      const meta=[c.name||'غير محدد',c.nature||'',c.category||'',Number.isFinite(c.amount)?'المبلغ '+complaintAmountText(c.amount):''].filter(Boolean).join(' · ');
       return '<tr class="'+rowClass+'" data-id="'+esc(c.id)+'">'+
       (opts.select?'<td class="col-check"><input class="table-check row-check" type="checkbox" aria-label="تحديد '+esc(c.id)+'" data-id="'+esc(c.id)+'" '+(selectedIds.has(c.id)?'checked':'')+'></td>':'')+
       '<td class="col-id"><span class="ticket-id" dir="ltr"><bdi>'+esc(c.id)+'</bdi></span><span class="row-sub">'+dateText(c.created)+'</span></td>'+

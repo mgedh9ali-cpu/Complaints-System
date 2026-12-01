@@ -24,6 +24,7 @@ function currentRegistryFilterSnapshot(){
     categoryFilter: typeof categoryFilter !== 'undefined' ? categoryFilter : 'all',
     natureFilter: typeof natureFilter !== 'undefined' ? natureFilter : 'all',
     recordTypeFilter: typeof recordTypeFilter !== 'undefined' ? recordTypeFilter : 'all',
+    financialOnly, amountFrom, amountTo, amountOrder,
     quickView: typeof quickView !== 'undefined' ? quickView : 'all',
     dateTypeFilter: typeof dateTypeFilter !== 'undefined' ? dateTypeFilter : 'created',
     dateFrom: typeof dateFrom !== 'undefined' ? dateFrom : '',
@@ -39,6 +40,10 @@ function applyRegistryFilterSnapshot(snap){
   if(typeof categoryFilter !== 'undefined') categoryFilter = snap.categoryFilter || 'all';
   if(typeof natureFilter !== 'undefined') natureFilter = snap.natureFilter || 'all';
   if(typeof recordTypeFilter !== 'undefined') recordTypeFilter = snap.recordTypeFilter || 'all';
+  financialOnly = snap.financialOnly === true && recordTypeFilter === 'complaint';
+  amountFrom = Number.isFinite(snap.amountFrom) ? snap.amountFrom : null;
+  amountTo = Number.isFinite(snap.amountTo) ? snap.amountTo : null;
+  amountOrder = ['asc','desc'].includes(snap.amountOrder) ? snap.amountOrder : '';
   if(typeof quickView !== 'undefined') quickView = snap.quickView==='mine'?'all':snap.quickView || 'all';
   if(typeof dateTypeFilter !== 'undefined') dateTypeFilter = snap.dateTypeFilter || 'created';
   if(typeof dateFrom !== 'undefined') dateFrom = snap.dateFrom || '';

@@ -204,16 +204,11 @@ case 'registry-layout':{
   render();
   break;
 }
-case 'filter-record-type':{
-  recordTypeFilter=el.dataset.value||'all';
-  registryPage=1;
-  render();
-  break;
-}
+case 'filter-record-type':selectRegistryType(el.dataset.value);break;
 }
 }catch(error){toast('لم يُحفظ الإجراء: '+error.message,'error');}
 });
-document.addEventListener('submit',e=>{if(e.target.id==='reportFiltersForm'){e.preventDefault();applyReportFilters();}});
+document.addEventListener('submit',e=>{if(e.target.id==='reportFiltersForm'){e.preventDefault();applyReportFilters();}if(e.target.id==='registryAmountForm'){e.preventDefault();applyRegistryAmountFilters(e.target);}});
 document.addEventListener('input',e=>{if(e.target.id==='commandQuery'){renderCommands(e.target.value);return;}if(e.target.id==='complaintSearch'&&!e.isComposing)scheduleRegistrySearch(e.target);});
 document.addEventListener('compositionend',e=>{if(e.target.id==='complaintSearch')scheduleRegistrySearch(e.target);});
 document.addEventListener('toggle',e=>{if(e.target.id==='registryAdvanced')registryAdvancedOpen=e.target.open;},true);

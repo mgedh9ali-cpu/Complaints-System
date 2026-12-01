@@ -19,7 +19,9 @@ const STATUS_LABELS = Object.freeze({
 
 function recordTypeOf(record){
   if(['complaint','inquiry','contact'].includes(record?.recordType))return record.recordType;
-  return [record?.category,record?.nature].some(value=>String(value||'').replace(/[\u064B-\u065F\u0640]/g,'').replace(/[أإآ]/g,'ا').includes('استفسار'))?'inquiry':'complaint';
+  const labels=[record?.category,record?.nature].map(value=>String(value||'').replace(/[\u064B-\u065F\u0640]/g,'').replace(/[أإآ]/g,'ا').trim());
+  if(labels.some(value=>value.includes('استفسار')))return 'inquiry';
+  return labels.some(value=>/^تواصل(?:\s|$)/.test(value))?'contact':'complaint';
 }
 function reportDisplayStatus(status){return ['awaiting_reply','awaiting_approval'].includes(status)?'in_progress':status;}
 

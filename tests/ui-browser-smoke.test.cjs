@@ -709,6 +709,35 @@ test('work queues clear unrelated filters and show only matching open records',a
  assert.match(ui.node('#content').innerHTML,/SY-2026-10003/);
 });
 
+test('registry filters financial complaints by amount and marks record types in both layouts',async()=>{
+ const ui=createFakeBrowser();for(let i=0;i<30;i++)await Promise.resolve();
+ const base=ui.state.complaints[0];
+ Object.assign(base,{category:'شكوى مادية',amount:20.5});
+ ui.state.complaints.push(
+  {...base,id:'FIN-LOW',category:'شكوى مالية',amount:0},
+  {...base,id:'FIN-OLD',amount:undefined},
+  {...base,id:'CONTACT-OLD',category:'تواصل عام',amount:undefined},
+  {...base,id:'INQUIRY-FIN',recordType:'inquiry'}
+ );
+ ui.goto('complaints');
+ const html=()=>ui.node('#content').innerHTML;
+ assert.match(html(),/class="pill record-type-mark" data-record-type="contact">تواصل/);
+ assert.match(html(),/class="pill record-type-mark" data-record-type="inquiry">استفسار/);
+ await ui.click('filter-record-type',undefined,{value:'financial'});
+ assert.match(html(),/data-id="FIN-OLD"/);
+ assert.doesNotMatch(html(),/data-id="CONTACT-OLD"|data-id="INQUIRY-FIN"/);
+ ui.events.get('submit')({preventDefault(){},target:{id:'registryAmountForm',elements:{
+  registryAmountFrom:{value:'٠'},registryAmountTo:{value:'٢٠٫٥'},registryAmountOrder:{value:'asc'}
+ }}});
+ assert.doesNotMatch(html(),/data-id="FIN-OLD"/);
+ assert.ok(html().indexOf('data-id="FIN-LOW"')<html().indexOf('data-id="'+base.id+'"'));
+ await ui.click('registry-layout',undefined,{layout:'cards'});
+ assert.match(html(),/class="pill record-type-mark" data-record-type="complaint">شكوى/);
+ assert.match(html(),/المبلغ 20.5/);
+ await ui.click('clear-filters');
+ assert.match(html(),/data-id="CONTACT-OLD"/);
+});
+
 test('active filter chips escape text and removing one preserves the other filters',async()=>{
  const ui=createFakeBrowser();for(let i=0;i<30;i++)await Promise.resolve();ui.goto('complaints');
  ui.events.get('change')({target:{id:'categoryFilter',value:'<img src=x>',classList:{contains:()=>false}}});

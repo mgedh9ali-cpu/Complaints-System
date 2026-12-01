@@ -3,6 +3,14 @@ function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&'+'amp;','<':'
 function normalizeSearchDigits(value=''){
  return String(value).replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)-(c.charCodeAt(0)<1776?1632:1776)));
 }
+function parseComplaintAmount(value=''){
+  const normalized=normalizeSearchDigits(value).trim().replace('٫','.');
+  if(!normalized)return null;
+  return /^\d{1,12}(?:\.\d{1,2})?$/.test(normalized)?Number(normalized):NaN;
+}
+function complaintAmountText(amount){
+  return Number.isFinite(amount)?new Intl.NumberFormat('ar-SY-u-nu-latn',{maximumFractionDigits:2}).format(amount):'';
+}
 function norm(s=''){return normalizeSearchDigits(s).normalize('NFKD').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/[ىئي\u06CC]/g,'ي').replace(/[\u06A9]/g,'ك').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/ء/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();}
 function phoneNorm(s=''){let n=normalizeSearchDigits(s).replace(/[^\d+]/g,'');if(n.startsWith('+963'))n='0'+n.slice(4);if(n.startsWith('963'))n='0'+n.slice(3);return n;}
 function recordSearchScore(c, query){

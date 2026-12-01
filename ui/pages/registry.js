@@ -1,6 +1,9 @@
 let registryPage=1;
 let dateTypeFilter='created';
 let recordTypeFilter='all';
+let financialOnly=false;
+let amountFrom=null,amountTo=null,amountOrder='';
+const registryTypeChoices={all:'كل الأنواع',complaint:'شكاوى',inquiry:'استفسارات',contact:'تواصل',financial:'شكاوى مادية'};
 let dateFrom='';
 let dateTo='';
 let registryAdvancedOpen=false;
@@ -10,6 +13,7 @@ function waitingForReferral(c){return !c.archivedAt&&!['closed','cancelled'].inc
 function resetRegistryFilters(){
   clearTimeout(registrySearchTimer);
   searchText='';statusFilter='all';priorityFilter='all';categoryFilter='all';natureFilter='all';
+  financialOnly=false;amountFrom=null;amountTo=null;amountOrder='';
   recordTypeFilter='all';dateTypeFilter='created';dateFrom='';dateTo='';quickView='all';registryPage=1;
 }
 function openRegistryQueue(queue){
@@ -23,7 +27,9 @@ function activeRegistryFilters(){
   if(priorityFilter!=='all')filters.push(['priority','الأولوية: '+priorityLabel(priorityFilter)]);
   if(categoryFilter!=='all')filters.push(['category','التصنيف: '+categoryFilter]);
   if(natureFilter!=='all')filters.push(['nature','الطبيعة: '+natureFilter]);
-  if(recordTypeFilter!=='all')filters.push(['type',({ complaint:'شكاوى فقط', inquiry:'استفسارات فقط', contact:'تواصل فقط' })[recordTypeFilter]]);
+  if(recordTypeFilter!=='all')filters.push(['type',registryTypeChoices[financialOnly?'financial':recordTypeFilter]]);
+  if(amountFrom!==null||amountTo!==null)filters.push(['amount','المبلغ: '+(complaintAmountText(amountFrom)||'البداية')+' — '+(complaintAmountText(amountTo)||'بلا حد أعلى')]);
+  if(amountOrder)filters.push(['amount-order',amountOrder==='asc'?'المبلغ من الأقل إلى الأعلى':'المبلغ من الأعلى إلى الأقل']);
   if(quickView!=='all')filters.push(['queue',registryQueueLabels[normalizeRegistryQueue(quickView)]]);
   if(dateFrom||dateTo)filters.push(['dates','التاريخ: '+(dateFrom||'البداية')+' — '+(dateTo||'اليوم')]);
   return filters;
@@ -41,7 +47,9 @@ function removeRegistryFilter(key){
     case 'priority':priorityFilter='all';break;
     case 'category':categoryFilter='all';break;
     case 'nature':natureFilter='all';break;
-    case 'type':recordTypeFilter='all';break;
+    case 'type':recordTypeFilter='all';financialOnly=false;break;
+    case 'amount':amountFrom=null;amountTo=null;break;
+    case 'amount-order':amountOrder='';break;
     case 'queue':quickView='all';break;
     case 'dates':dateFrom='';dateTo='';dateTypeFilter='created';break;
     default:return;
@@ -92,9 +100,41 @@ function inDateRange(c){
   return true;
 }
 
+function selectRegistryType(type){
+  if(!Object.hasOwn(registryTypeChoices,type))return;
+  financialOnly=type==='financial';
+  recordTypeFilter=financialOnly?'complaint':type;
+  registryPage=1;
+  render();
+  document.querySelector('[data-action="filter-record-type"][data-value="'+type+'"]')?.focus({preventScroll:true});
+}
+
+function isFinancialComplaint(c){
+  return [c.category,c.nature].some(value=>/^(?:(?:ال)?(?:شكوي|شكاوي) )?(?:ال)?(?:ماديه|ماليه)(?: |$)/.test(norm(value||'')));
+}
+
+function applyRegistryAmountFilters(form){
+  const from=parseComplaintAmount(form.elements.registryAmountFrom.value);
+  const to=parseComplaintAmount(form.elements.registryAmountTo.value);
+  if(Number.isNaN(from)||Number.isNaN(to)){
+    form.elements[Number.isNaN(from)?'registryAmountFrom':'registryAmountTo'].focus();
+    return toast('أدخل مبلغًا موجبًا أو صفرًا، بمنزلتين عشريتين على الأكثر.','warn');
+  }
+  if(from!==null&&to!==null&&from>to){
+    form.elements.registryAmountTo.focus();
+    return toast('الحد الأعلى يجب أن يساوي الحد الأدنى أو يزيد عليه.','warn');
+  }
+  amountFrom=from;
+  amountTo=to;
+  amountOrder=form.elements.registryAmountOrder.value;
+  registryPage=1;
+  render();
+  $('#registryAmountApply')?.focus({preventScroll:true});
+}
+
 function filters(){
   ensureManagedSettings();
-  const cats=db.settings.categories||[];
+  const cats=[...new Set([...(db.settings.categories||[]),...db.complaints.map(c=>c.category).filter(Boolean)])];
   const natures=db.settings.natures||[];
   const layout=typeof registryLayoutMode==='function'?registryLayoutMode():'table';
   return '<div class="table-tools registry-tools registry-compact-tools">'+
@@ -105,7 +145,7 @@ function filters(){
   '<button type="button" class="btn btn-sm layout-btn '+(layout==='cards'?'is-active':'')+'" data-action="registry-layout" data-layout="cards" aria-pressed="'+(layout==='cards')+'">بطاقات</button>'+
   '</div>'+
   '</div>'+
-  '<details class="registry-advanced" id="registryAdvanced" '+(registryAdvancedOpen?'open':'')+'><summary>مرشحات إضافية <span class="small-copy">الحالة والأولوية والتصنيف والتاريخ</span></summary><div class="registry-advanced-fields">'+
+  '<details class="registry-advanced" id="registryAdvanced" '+(registryAdvancedOpen?'open':'')+'><summary>مرشحات إضافية <span class="small-copy">الحالة والتصنيف والمبلغ والتاريخ</span></summary><div class="registry-advanced-fields">'+
   '<div class="filter-group" role="group" aria-label="تصفية الحالة والأولوية">'+
   '<select class="select-field" id="statusFilter" aria-label="تصفية حسب الحالة"><option value="all">كل الحالات</option>'+['draft','new','in_progress','closed','cancelled'].map(s=>'<option value="'+s+'" '+(statusFilter===s?'selected':'')+'>'+statusLabel(s)+'</option>').join('')+'</select>'+
   '<select class="select-field" id="priorityFilter" aria-label="تصفية حسب الأولوية"><option value="all">كل الأولويات</option>'+['urgent','high','normal','low'].map(p=>'<option value="'+p+'" '+(priorityFilter===p?'selected':'')+'>'+priorityLabel(p)+'</option>').join('')+'</select>'+
@@ -114,6 +154,12 @@ function filters(){
   '<select class="select-field" id="categoryFilter" aria-label="تصفية حسب التصنيف"><option value="all">كل التصنيفات</option>'+cats.map(c=>'<option value="'+esc(c)+'" '+(categoryFilter===c?'selected':'')+'>'+esc(c)+'</option>').join('')+'</select>'+
   '<select class="select-field" id="natureFilter" aria-label="تصفية حسب طبيعة الشكاوي"><option value="all">كل أنواع الطبيعة</option>'+natures.map(n=>'<option value="'+esc(n)+'" '+(natureFilter===n?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select>'+
   '</div>'+
+  '<form class="filter-group registry-amount-fields" id="registryAmountForm" aria-label="تصفية وترتيب حسب المبلغ">'+
+  field('أدنى مبلغ','registryAmountFrom',amountFrom??'','text',false,complaintAmountInput)+
+  field('أعلى مبلغ','registryAmountTo',amountTo??'','text',false,complaintAmountInput)+
+  '<div class="form-field"><label for="registryAmountOrder">الترتيب حسب المبلغ</label><select class="select-field" name="registryAmountOrder" id="registryAmountOrder">'+
+  [['','الترتيب الافتراضي'],['asc','من الأقل إلى الأعلى'],['desc','من الأعلى إلى الأقل']].map(([value,label])=>'<option value="'+value+'" '+(amountOrder===value?'selected':'')+'>'+label+'</option>').join('')+
+  '</select></div><button id="registryAmountApply" class="btn btn-sm" type="submit">تطبيق المبلغ</button></form>'+
   '<div class="filter-group filter-dates" role="group" aria-label="نطاق التاريخ">'+
   '<select class="select-field" id="dateTypeFilter" aria-label="نوع التاريخ">'+
   [['first_contact','تاريخ أول تواصل'],['created','تاريخ التسجيل'],['updated','آخر تحديث'],['due','موعد المتابعة'],['closed','تاريخ الإغلاق']].map(([v,l])=>'<option value="'+v+'" '+(dateTypeFilter===v?'selected':'')+'>'+l+'</option>').join('')+
@@ -121,7 +167,7 @@ function filters(){
   '<input class="field" id="dateFrom" type="date" aria-label="من تاريخ" value="'+esc(dateFrom||'')+'">'+
   '<input class="field" id="dateTo" type="date" aria-label="إلى تاريخ" value="'+esc(dateTo||'')+'">'+
   '</div>'+
-  '<div class="registry-filter-footer"><span class="small-copy">تُطبّق المرشحات فور اختيارها.</span><button type="button" class="btn btn-sm" data-action="clear-filters">مسح المرشحات</button><button type="button" class="btn btn-sm" data-action="close-registry-filters">تم</button></div>'+
+  '<div class="registry-filter-footer"><button type="button" class="btn btn-sm" data-action="clear-filters">مسح المرشحات</button><button type="button" class="btn btn-sm" data-action="close-registry-filters">تم</button></div>'+
   (typeof savedFiltersBarHtml==='function'?savedFiltersBarHtml():'')+'</div></details></div>';
 }
 
@@ -135,6 +181,9 @@ function filteredComplaints(){
     (categoryFilter==='all'||c.category===categoryFilter)&&
     (natureFilter==='all'||(c.nature||'')===natureFilter)&&
     (recordTypeFilter==='all'||recordTypeOf(c)===recordTypeFilter)&&
+    (!financialOnly||isFinancialComplaint(c))&&
+    (amountFrom===null||(Number.isFinite(c.amount)&&c.amount>=amountFrom))&&
+    (amountTo===null||(Number.isFinite(c.amount)&&c.amount<=amountTo))&&
     inDateRange(c)&&
     (quickView==='all'||quickView==='archived'||
       (quickView==='closed'&&c.status==='closed')||
@@ -144,8 +193,18 @@ function filteredComplaints(){
       (quickView==='new-today'&&!['closed','cancelled'].includes(c.status)&&isCreatedToday(c))||
       (quickView==='urgent-no-reply'&&!['closed','cancelled'].includes(c.status)&&c.priority==='urgent'&&!c.reply))
   );
-  return q ? rows.map(c=>({c,score:recordSearchScore(c,q)})).filter(match=>match.score)
+  const matches=q ? rows.map(c=>({c,score:recordSearchScore(c,q)})).filter(match=>match.score)
     .sort((a,b)=>b.score-a.score).map(match=>match.c) : rows;
+  if(amountOrder){
+    const direction=amountOrder==='asc'?1:-1;
+    matches.sort((a,b)=>{
+      if(!Number.isFinite(a.amount)||!Number.isFinite(b.amount)){
+        return Number(Number.isFinite(b.amount))-Number(Number.isFinite(a.amount));
+      }
+      return direction*(a.amount-b.amount);
+    });
+  }
+  return matches;
 }
 
 function complaintsPage(){
@@ -161,6 +220,11 @@ function complaintsPage(){
   const layout=typeof registryLayoutMode==='function'?registryLayoutMode():'table';
   return '<div class="registry-workspace">'+heading('سجل الشكاوى والاستفسارات','إدارة الشكاوى والاستفسارات والتواصل.',(!uiCan('complaints.create')?'':btn('＋ تسجيل سجل جديد','new-complaint','btn-primary'))+btn('بحث عام','global-search')+(uiCan('export.xlsx')?btn('تصدير PDF','export-registry-pdf'):'')+btn('أعمدة السجل','registry-columns'))+
   '<div class="registry-summary" aria-label="ملخص النتائج"><span class="reg-sum-item"><strong>'+rows.length+'</strong> نتيجة</span>'+typeSummary+'<span class="reg-sum-item">مفتوحة: <strong>'+openN+'</strong></span><span class="reg-sum-item">مغلقة: <strong>'+rows.filter(c=>c.status==='closed').length+'</strong></span><span class="reg-sum-item'+(lateN?' is-late':'')+'">متأخرة: <strong>'+lateN+'</strong></span><span class="reg-sum-item muted">صفحة '+registryPage+' / '+totalPages+'</span></div>'+
-  '<div class="filters-row registry-chips"><button class="filter-chip '+(quickView==='all'&&recordTypeFilter==='all'?'active':'')+'" data-action="quick-filter" data-value="all">الكل</button><button class="filter-chip '+(recordTypeFilter==='complaint'?'active':'')+'" data-action="filter-record-type" data-value="complaint">شكاوى</button><button class="filter-chip '+(recordTypeFilter==='inquiry'?'active':'')+'" data-action="filter-record-type" data-value="inquiry">استفسارات</button><button class="filter-chip '+(recordTypeFilter==='contact'?'active':'')+'" data-action="filter-record-type" data-value="contact">تواصل</button><button class="filter-chip '+(quickView==='late'?'active':'')+'" data-action="filter-late">متأخرة</button><button class="filter-chip '+(quickView==='missing'?'active':'')+'" data-action="quick-filter" data-value="missing">غير مكتملة</button><button class="filter-chip '+(quickView==='closed'?'active':'')+'" data-action="quick-filter" data-value="closed">مغلقة</button><button class="filter-chip '+(quickView==='archived'?'active':'')+'" data-action="quick-filter" data-value="archived">الأرشيف</button></div>'+
+  '<div class="filters-row registry-chips" role="group" aria-label="نوع السجل">'+Object.entries(registryTypeChoices).map(([type,label])=>{
+    const active=(financialOnly?'financial':recordTypeFilter)===type;
+    const mark=['complaint','inquiry','contact'].includes(type)?' record-type-mark':'';
+    return '<button type="button" class="filter-chip'+mark+(active?' active':'')+'" data-action="filter-record-type" data-value="'+type+'" data-record-type="'+type+'" aria-pressed="'+active+'">'+label+'</button>';
+  }).join('')+'</div>'+
+  '<div class="filters-row registry-chips" role="group" aria-label="حالة السجلات"><button class="filter-chip '+(quickView==='all'?'active':'')+'" data-action="quick-filter" data-value="all">السجلات النشطة</button><button class="filter-chip '+(quickView==='late'?'active':'')+'" data-action="filter-late">متأخرة</button><button class="filter-chip '+(quickView==='missing'?'active':'')+'" data-action="quick-filter" data-value="missing">غير مكتملة</button><button class="filter-chip '+(quickView==='closed'?'active':'')+'" data-action="quick-filter" data-value="closed">مغلقة</button><button class="filter-chip '+(quickView==='archived'?'active':'')+'" data-action="quick-filter" data-value="archived">الأرشيف</button></div>'+
   '<section class="panel table-panel registry-panel">'+filters()+activeRegistryFiltersHtml()+complaintTable(visibleRows,{select:false,layout:layout,emptyMessage:db.complaints.length?'لا توجد سجلات تطابق المرشحات الحالية. امسح المرشحات لعرض السجل.':'لا توجد سجلات مسجلة بعد. يمكنك تسجيل سجل جديد.'})+'<div class="table-footer registry-footer"><span>عرض '+(visibleRows.length?((registryPage-1)*50+1):0)+'–'+((registryPage-1)*50+visibleRows.length)+' من '+rows.length+'</span><div class="pager"><button class="btn btn-sm" data-action="registry-prev" '+(registryPage<=1?'disabled':'')+'>السابق</button> <span class="pager-label">'+registryPage+' / '+totalPages+'</span> <button class="btn btn-sm" data-action="registry-next" '+(registryPage>=totalPages?'disabled':'')+'>التالي</button></div></div></section></div>';
 }
