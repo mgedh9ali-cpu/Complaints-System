@@ -66,7 +66,7 @@ async function verifyWorkflow(webContents, credentials) {
     stage = 'simplified record';
     assert(!find('#complaint-referrals')&&!find('[data-action="referral-create"]')&&!find('[data-action="survey"]')&&!find('.glass-steps'),'Removed referral and status controls must remain absent');
     stage = 'registry filters';
-    click('.nav-link[data-page="complaints"]');
+    click('#content [data-action="detail-back"]');
     await until(()=>find('#statusFilter'));
     assert(!find('#statusFilter option[value="awaiting_reply"]')&&!find('#statusFilter option[value="awaiting_approval"]')&&!find('[data-queue="waiting-referrals"]')&&!find('#content [data-goto="replies"]'),'Retired registry options must remain absent');
     find('#statusFilter').value='closed';find('#statusFilter').dispatchEvent(new Event('change',{bubbles:true}));
